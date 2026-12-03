@@ -45,3 +45,15 @@ npm start
 
 Το πεδίο `coverage.failed` στο `/api/picks` δείχνει ποιες διοργανώσεις δεν απάντησε το ESPN.
 \n### Πηγή διαιτητών (προαιρετική)\n\nΗ ενσωμάτωση Sofascore είναι απομονωμένη στο `providers/sofascore-referee.js`. Για ενεργοποίηση ορίζεται `REFEREE_PROVIDER=sofascore` στο περιβάλλον. Αν η πηγή είναι απενεργοποιημένη, το endpoint επιστρέφει HTTP 503. Αν αποτύχει η πηγή, επιστρέφει HTTP 502· δεν εμφανίζει κενά δεδομένα ως μηδενικά. Η αντιστοίχιση αγώνα απαιτεί ίδια έδρα/φιλοξενούμενο και ώρα έναρξης εντός τεσσάρων ωρών· αμφίσημες αντιστοιχίσεις σημειώνονται ως `ambiguous_match`. Η Sofascore δεν παρέχει επίσημο δημόσιο API για αυτή τη χρήση και μπορεί να αλλάξει τη δομή ή να περιορίσει την πρόσβαση. Τα στατιστικά που επιστρέφονται είναι κάρτες/συμμετοχές ανά διοργάνωση, όχι ακόμη W/D/L ούτε καριέρα διαιτητή απέναντι σε κάθε ομάδα.\n
+
+### WhistleIQ referee career statistics (optional)
+
+Set `WHISTLEIQ_RAPIDAPI_KEY` in Render Environment. The key stays server-side.
+The read-only endpoint is:
+
+`GET /api/whistleiq/referees/:officialId/career-stats?timeInterval=ALLTIME&offset=0&limit=20`
+
+Supported intervals are `ALLTIME`, `CURRENT_SEASON`, and `LAST_3_SEASONS`.
+The endpoint returns career statistics grouped by competition and preserves absent fields as `null`.
+WhistleIQ IDs are provider-specific: do not pass a Sofascore referee ID unless an identity match has been independently verified.
+This adapter does not change picks, thresholds, or alert behavior. Synthetic tests use a fake key and fake HTTP responses only.

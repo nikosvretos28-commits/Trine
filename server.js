@@ -20,6 +20,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { createSofascoreRefereeProvider } = require('./providers/sofascore-referee');
+const { createWhistleIqProvider } = require('./providers/whistleiq');
 
 /* ------------------------------------------------------------------ config */
 
@@ -429,6 +430,7 @@ function createApp(options = {}) {
   const dataDir = options.dataDir || process.env.DATA_DIR || path.join(__dirname, 'data');
   const provider = options.provider || createEspnProvider({ dataDir, nowFn });
   const refereeProvider = options.refereeProvider || (process.env.REFEREE_PROVIDER === 'sofascore' ? createSofascoreRefereeProvider() : null);
+  const whistleIqProvider = options.whistleIqProvider || (process.env.WHISTLEIQ_RAPIDAPI_KEY ? createWhistleIqProvider() : null);
   const adminToken = options.adminToken !== undefined ? options.adminToken : (process.env.ADMIN_TOKEN || '');
   const indexFile = options.indexFile || path.join(__dirname, 'index.html');
   const picksFile = path.join(dataDir, 'picks.json');
@@ -519,6 +521,20 @@ function createApp(options = {}) {
         }));
         return { date, source: 'Sofascore (unofficial public web API)', assignments, refereeStats: Object.fromEntries(stats) };
       })().then(data => sendJson(res, 200, data)).catch(err => sendJson(res, 502, { status: 'provider_error', source: 'Sofascore', error: String(err.message || err) }));
+      return;
+    }
+    const whistleMatch = pathname.match(/^\/api\/whistleiq\/referees\/(\d+)\/career-stats$/);
+    if (whistleMatch && isRead) {
+      if (!whistleIqProvider) return sendJson(res, 503, { status: 'disabled', message: 'WHISTLEIQ_RAPIDAPI_KEY is not configured.' });
+      const query = new URL(req.url, 'http://localhost').searchParams;
+      const timeInterval = query.get('timeInterval') || 'ALLTIME';
+      const offset = query.get('offset') || '0';
+      const limit = query.get('limit') || '20';
+      whistleIqProvider.getCareerStats(whistleMatch[1], { timeInterval, offset, limit })
+        .then(data => sendJson(res, 200, { source: 'WhistleIQ via RapidAPI', officialId: whistleMatch[1], ...data }))
+        .catch(err => sendJson(res, err.code === 'WHISTLEIQ_NOT_CONFIGURED' ? 503 : 502, {
+          status: 'provider_error', source: 'WhistleIQ', error: String(err.message || err)
+        }));
       return;
     }
     if (pathname === '/healthz' && isRead) return sendText(res, 200, 'ok');
