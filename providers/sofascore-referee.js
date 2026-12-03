@@ -3,7 +3,7 @@
 // Optional, no-key Sofascore referee data adapter.
 // Sofascore's web API is undocumented and may change; keep this provider isolated.
 const BASE = 'https://www.sofascore.com/api/v1';
-const clean = value => String(value || '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase().replace(/\\b(fc|afc|cf|sc|club)\\b/g, '').replace(/[^a-z0-9]/g, '');
+const clean = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\b(fc|afc|cf|sc|club)\b/g, '').replace(/[^a-z0-9]/g, '');
 const namesMatch = (a, b) => {
   const x = clean(a), y = clean(b);
   return !!x && !!y && (x === y || x.includes(y) || y.includes(x));
