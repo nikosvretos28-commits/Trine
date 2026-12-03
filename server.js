@@ -523,7 +523,7 @@ function createApp(options = {}) {
       })().then(data => sendJson(res, 200, data)).catch(err => sendJson(res, 502, { status: 'provider_error', source: 'Sofascore', error: String(err.message || err) }));
       return;
     }
-    const whistleMatch = pathname.match(/^\\/api\\/whistleiq\\/referees\\/(\\d+)\\/career-stats$/);
+    const whistleMatch = pathname.match(/^\/api\/whistleiq\/referees\/(\d+)\/career-stats$/);
     if (whistleMatch && isRead) {
       if (!whistleIqProvider) return sendJson(res, 503, { status: 'disabled', message: 'WHISTLEIQ_RAPIDAPI_KEY is not configured.' });
       const query = new URL(req.url, 'http://localhost').searchParams;
