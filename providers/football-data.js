@@ -133,12 +133,22 @@ function createFootballDataProvider({
       seasonCache.set(key, cached);
       return cached;
     }
-    const data = await getJson(BASE + '/competitions/' + encodeURIComponent(code) +
-      '/matches?season=' + encodeURIComponent(season) + '&status=FINISHED');
-    const matches = (data.matches || []).map(normalizeFinished).filter(Boolean);
-    writeCache(file, matches);
-    seasonCache.set(key, matches);
-    return matches;
+    const pending = (async () => {
+      const data = await getJson(BASE + '/competitions/' + encodeURIComponent(code) +
+        '/matches?season=' + encodeURIComponent(season) + '&status=FINISHED');
+      const matches = (data.matches || []).map(normalizeFinished).filter(Boolean);
+      writeCache(file, matches);
+      return matches;
+    })();
+    seasonCache.set(key, pending);
+    try {
+      const matches = await pending;
+      seasonCache.set(key, matches);
+      return matches;
+    } catch (error) {
+      seasonCache.delete(key);
+      throw error;
+    }
   }
   return {
     name: 'football-data.org',
