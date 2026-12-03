@@ -268,6 +268,16 @@ test('getFixtures fails loudly when ESPN answers for no league at all', async ()
   await assert.rejects(() => provider.getFixtures('2026-12-03'), /ESPN/);
 });
 
+test('when ESPN fails everywhere the error says why (status code, network error, or empty answers)', async () => {
+  const run = fetchImpl => {
+    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'trine-'));
+    return createEspnProvider({ dataDir, fetchImpl, nowFn: () => NOW, retryDelayMs: 1 }).getFixtures('2026-12-03');
+  };
+  await assert.rejects(() => run(async () => response(403, null)), /HTTP 403 from https:\/\/site\.api\.espn\.com \(×78\)/);
+  await assert.rejects(() => run(async () => response(404, null)), /78, με σφάλμα: 0, χωρίς δεδομένα \(400\/404\): 78/);
+  await assert.rejects(() => run(async () => { const e = new TypeError('fetch failed'); e.cause = { code: 'ENOTFOUND' }; throw e; }), /fetch failed \[ENOTFOUND\]/);
+});
+
 test('getTeamMatches parses a schedule and caches it on disk', async () => {
   const finished = (id, date, a, b) => {
     const e = espnEvent('post', date, [String(a), String(b)]);
