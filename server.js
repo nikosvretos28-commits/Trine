@@ -227,26 +227,32 @@ async function buildPicksWithFallback(providers, dateStr, nowMs, cfg, onFallback
       const result = await buildPicks(provider, dateStr, nowMs, cfg);
       const okCount = Array.isArray(result.coverage && result.coverage.ok) ? result.coverage.ok.length : 0;
       const failedCount = Array.isArray(result.coverage && result.coverage.failed) ? result.coverage.failed.length : 0;
+      const skippedCount = Array.isArray(result.skipped) ? result.skipped.length : 0;
+      const analysedCount = Number(result.stats && result.stats.analysed) || 0;
+      const complete = failedCount === 0 && skippedCount === 0;
+      // Compare league coverage first, then fewer history failures, then more analysed fixtures.
+      const quality = okCount * 1000000 - skippedCount * 1000 + analysedCount;
       attempts.push({
         provider: provider.name || 'custom',
-        status: failedCount ? 'partial' : 'complete',
+        status: complete ? 'complete' : 'partial',
         okLeagues: okCount,
-        failedLeagues: failedCount
+        failedLeagues: failedCount,
+        skippedFixtures: skippedCount
       });
 
-      if (!best || okCount > bestCoverage) {
+      if (!best || quality > bestCoverage) {
         best = result;
-        bestCoverage = okCount;
+        bestCoverage = quality;
       }
 
-      if (failedCount === 0) {
+      if (complete) {
         result.coverage.attempts = attempts;
         return result;
       }
 
       if (index + 1 < candidates.length) {
         onFallback(provider, candidates[index + 1],
-          new Error(`Partial coverage: ${okCount} leagues available, ${failedCount} unavailable`));
+          new Error(`Partial coverage: ${okCount} leagues available, ${failedCount} unavailable, ${skippedCount} fixtures skipped during history lookup`));
       }
     } catch (error) {
       lastError = error;
