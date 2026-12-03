@@ -211,8 +211,66 @@ async function getFixturesWithFallback(providers, dateStr, onFallback) {
   return withProviderFallback(providers, provider => provider.getFixtures(dateStr), onFallback);
 }
 
-async function buildPicksWithFallback(providers, dateStr, nowMs, cfg, onFallback) {
-  return withProviderFallback(providers, provider => buildPicks(provider, dateStr, nowMs, cfg), onFallback);
+async function buildPicksWithFallback(providers, dateStr, nowMs, cfg, onFallback = () => {}) {
+  const candidates = providers.filter(Boolean);
+  if (!candidates.length) throw new Error('No match-data provider is configured');
+
+  let best = null;
+  let bestCoverage = -1;
+  let lastError;
+  const attempts = [];
+
+  for (let index = 0; index < candidates.length; index++) {
+    const provider = candidates[index];
+    try {
+      // A provider's fixtures and all team histories are always calculated together.
+      const result = await buildPicks(provider, dateStr, nowMs, cfg);
+      const okCount = Array.isArray(result.coverage && result.coverage.ok) ? result.coverage.ok.length : 0;
+      const failedCount = Array.isArray(result.coverage && result.coverage.failed) ? result.coverage.failed.length : 0;
+      const skippedCount = Array.isArray(result.skipped) ? result.skipped.length : 0;
+      const analysedCount = Number(result.stats && result.stats.analysed) || 0;
+      const complete = failedCount === 0 && skippedCount === 0;
+      // Compare league coverage first, then fewer history failures, then more analysed fixtures.
+      const quality = okCount * 1000000 - skippedCount * 1000 + analysedCount;
+      attempts.push({
+        provider: provider.name || 'custom',
+        status: complete ? 'complete' : 'partial',
+        okLeagues: okCount,
+        failedLeagues: failedCount,
+        skippedFixtures: skippedCount
+      });
+
+      if (!best || quality > bestCoverage) {
+        best = result;
+        bestCoverage = quality;
+      }
+
+      if (complete) {
+        result.coverage.attempts = attempts;
+        return result;
+      }
+
+      if (index + 1 < candidates.length) {
+        onFallback(provider, candidates[index + 1],
+          new Error(`Partial coverage: ${okCount} leagues available, ${failedCount} unavailable, ${skippedCount} fixtures skipped during history lookup`));
+      }
+    } catch (error) {
+      lastError = error;
+      attempts.push({
+        provider: provider.name || 'custom',
+        status: 'error',
+        error: String(error && error.message || error)
+      });
+      if (index + 1 < candidates.length) onFallback(provider, candidates[index + 1], error);
+    }
+  }
+
+  // Keep the best real, internally consistent provider result if every alternative is worse or fails.
+  if (best) {
+    best.coverage.attempts = attempts;
+    return best;
+  }
+  throw lastError || new Error('All match-data providers failed');
 }
 
 async function buildPicks(provider, dateStr, nowMs, cfg) {
