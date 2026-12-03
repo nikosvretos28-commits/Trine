@@ -31,3 +31,50 @@ test('runs the full picks calculation on one provider only', async () => {
   assert.equal(result.coverage.provider, 'fallback');
   assert.deepEqual(calls, ['primary', 'fallback-fixtures']);
 });
+
+test('tries the fallback on partial coverage and selects the provider with more real leagues', async () => {
+  const calls = [];
+  const primary = {
+    name: 'primary',
+    async getFixtures() {
+      calls.push('primary-fixtures');
+      return { fixtures: [], okLeagues: ['eng.1'], failedLeagues: ['gre.1', 'ita.1'] };
+    },
+    async getTeamMatches() { calls.push('primary-history'); return []; }
+  };
+  const fallback = {
+    name: 'fallback',
+    async getFixtures() {
+      calls.push('fallback-fixtures');
+      return { fixtures: [], okLeagues: ['eng.1', 'ita.1'], failedLeagues: ['gre.1'] };
+    },
+    async getTeamMatches() { calls.push('fallback-history'); return []; }
+  };
+  const result = await buildPicksWithFallback(
+    [primary, fallback], '2026-12-03', Date.parse('2026-12-03T12:00:00Z'), DEFAULTS
+  );
+  assert.equal(result.coverage.provider, 'fallback');
+  assert.deepEqual(result.coverage.ok, ['eng.1', 'ita.1']);
+  assert.deepEqual(calls, ['primary-fixtures', 'fallback-fixtures']);
+  assert.deepEqual(result.coverage.attempts.map(x => x.status), ['partial', 'partial']);
+});
+
+test('keeps the best real partial result if the fallback provider fails', async () => {
+  const primary = {
+    name: 'primary',
+    async getFixtures() {
+      return { fixtures: [], okLeagues: ['eng.1', 'ita.1'], failedLeagues: ['gre.1'] };
+    },
+    async getTeamMatches() { return []; }
+  };
+  const fallback = {
+    name: 'fallback',
+    async getFixtures() { throw new Error('HTTP 403'); }
+  };
+  const result = await buildPicksWithFallback(
+    [primary, fallback], '2026-12-03', Date.parse('2026-12-03T12:00:00Z'), DEFAULTS
+  );
+  assert.equal(result.coverage.provider, 'primary');
+  assert.deepEqual(result.coverage.ok, ['eng.1', 'ita.1']);
+  assert.deepEqual(result.coverage.attempts.map(x => x.status), ['partial', 'error']);
+});
