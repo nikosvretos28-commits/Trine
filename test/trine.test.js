@@ -276,7 +276,7 @@ test('getFixtures makes one ranged scoreboard request per league and sends a bro
   const result = await provider.getFixtures('2026-12-03');
   assert.equal(calls.length, LEAGUES.length);
   assert.ok(calls.every(x => /dates=20261202-20261204&limit=500/.test(x.url)));
-  assert.ok(calls.every(x => /Mozilla/.test(x.options.headers['user-agent'])));
+  assert.ok(calls.every(x => !Object.hasOwn(x.options.headers, 'user-agent')));
   assert.equal(result.okLeagues.length, LEAGUES.length);
   assert.deepEqual(result.fixtures, []);
 });
