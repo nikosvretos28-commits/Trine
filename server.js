@@ -269,7 +269,7 @@ function createLimiter(max) {
 }
 
 // Returns parsed JSON, null for 400/404 ("no such thing"), and throws after retries for anything else.
-async function fetchJson(url, fetchImpl, tries = 3) {
+async function fetchJson(url, fetchImpl, tries = 3, retryDelayMs = 500) {
   let lastError;
   for (let attempt = 0; attempt < tries; attempt++) {
     try {
@@ -285,9 +285,17 @@ async function fetchJson(url, fetchImpl, tries = 3) {
       lastError = err;
       if (err && err.noRetry) break;
     }
-    await sleep(500 * 2 ** attempt);
+    await sleep(retryDelayMs * 2 ** attempt);
   }
   throw lastError;
+}
+
+// Short, readable reason for a failed request: status code or network error code, without long URLs.
+function describeError(err) {
+  const cause = err && err.cause;
+  const detail = cause && (cause.code || cause.message);
+  const text = `${(err && err.message) || err}${detail ? ` [${detail}]` : ''}`;
+  return text.replace(/(https?:\/\/[^/\s]+)\S*/g, '$1').replace(/\s+/g, ' ').trim();
 }
 
 const scoreValue = score => {
@@ -340,7 +348,7 @@ function parseFinishedMatch(event, leagueCode) {
 
 const safeName = s => String(s).replace(/[^A-Za-z0-9._-]/g, '_');
 
-function createEspnProvider({ dataDir, fetchImpl = fetch, leagues = LEAGUES, concurrency = 5, nowFn = Date.now, tz = DEFAULTS.tz }) {
+function createEspnProvider({ dataDir, fetchImpl = fetch, leagues = LEAGUES, concurrency = 5, nowFn = Date.now, tz = DEFAULTS.tz, retryDelayMs = 500 }) {
   const limited = createLimiter(concurrency);
   const cacheDir = path.join(dataDir, 'cache');
 
@@ -366,7 +374,7 @@ function createEspnProvider({ dataDir, fetchImpl = fetch, leagues = LEAGUES, con
 
       const results = await Promise.all(jobs.map(async job => {
         try {
-          const data = await limited(() => fetchJson(`${ESPN_BASE}/${job.league}/scoreboard?dates=${job.d}`, fetchImpl));
+          const data = await limited(() => fetchJson(`${ESPN_BASE}/${job.league}/scoreboard?dates=${job.d}`, fetchImpl, 3, retryDelayMs));
           return { ...job, data };
         } catch (err) { return { ...job, error: err }; }
       }));
@@ -389,7 +397,18 @@ function createEspnProvider({ dataDir, fetchImpl = fetch, leagues = LEAGUES, con
         }
       }
       const failedLeagues = leagues.filter(l => !okLeagues.has(l));
-      if (!okLeagues.size) throw new Error('Δεν απάντησε καμία διοργάνωση από το ESPN.');
+      if (!okLeagues.size) {
+        const errors = results.filter(r => r.error);
+        const noData = results.length - errors.length;
+        const counts = new Map();
+        for (const r of errors) {
+          const text = describeError(r.error);
+          counts.set(text, (counts.get(text) || 0) + 1);
+        }
+        const top = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([text, n]) => `${text} (×${n})`).join('; ');
+        throw new Error(`Δεν απάντησε καμία διοργάνωση από το ESPN. Αιτήματα: ${results.length}, με σφάλμα: ${errors.length}, ` +
+          `χωρίς δεδομένα (400/404): ${noData}.${top ? ` Σφάλματα: ${top}.` : ''}`);
+      }
       fixtures.sort((a, b) => a.kickoffMs - b.kickoffMs);
       return { fixtures, okLeagues: [...okLeagues], failedLeagues };
     },
@@ -401,7 +420,7 @@ function createEspnProvider({ dataDir, fetchImpl = fetch, leagues = LEAGUES, con
       const cached = readCache(file, ttl);
       if (cached) return cached;
 
-      const data = await limited(() => fetchJson(`${ESPN_BASE}/${league}/teams/${teamId}/schedule?season=${season}`, fetchImpl));
+      const data = await limited(() => fetchJson(`${ESPN_BASE}/${league}/teams/${teamId}/schedule?season=${season}`, fetchImpl, 3, retryDelayMs));
       const matches = [];
       for (const event of (data && data.events) || []) {
         const match = parseFinishedMatch(event, league);
