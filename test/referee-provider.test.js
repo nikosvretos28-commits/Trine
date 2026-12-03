@@ -41,3 +41,62 @@ test('normalizes career card statistics without inventing missing values', () =>
     redCards: null, yellowRedCards: null, penalties: null
   });
 });
+
+
+// HTTP integration contract: exercise the actual /api/referees route with injected providers.
+const http = require('node:http');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { createApp } = require('../server');
+
+function get(port, pathName) {
+  return new Promise((resolve, reject) => {
+    http.get({ host: '127.0.0.1', port, path: pathName }, res => {
+      let body = '';
+      res.setEncoding('utf8');
+      res.on('data', chunk => { body += chunk; });
+      res.on('end', () => resolve({ status: res.statusCode, body: JSON.parse(body) }));
+    }).on('error', reject);
+  });
+}
+
+test('GET /api/referees returns fixture assignments and referee stats; disabled mode is explicit', async () => {
+  const fixture = {
+    eventId: 'espn-1', league: 'gre.1', kickoffMs: Date.parse('2026-12-03T18:00:00Z'),
+    home: { id: '1', name: 'AEK Athens' }, away: { id: '2', name: 'PAOK' }
+  };
+  const provider = { async getFixtures(date) {
+    assert.equal(date, '2026-12-03');
+    return { fixtures: [fixture], okLeagues: ['gre.1'], failedLeagues: [] };
+  } };
+  const refereeProvider = {
+    async getDailyAssignments(date, fixtures) {
+      assert.equal(date, '2026-12-03');
+      assert.equal(fixtures.length, 1);
+      return [{ eventId: 'espn-1', referee: { id: '77', name: 'Referee X', country: 'Greece' }, status: 'assigned' }];
+    },
+    async getRefereeStats(id) {
+      assert.equal(id, '77');
+      return { competitions: [{ tournament: 'Greek Super League', appearances: 12, yellowCards: 50 }] };
+    }
+  };
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'trine-referee-'));
+  const disabled = createApp({ provider, dataDir, nowFn: () => Date.parse('2026-12-03T07:00:00Z'), log: () => {} });
+  const disabledPort = await disabled.start(0);
+  try {
+    const off = await get(disabledPort, '/api/referees?date=2026-12-03');
+    assert.equal(off.status, 503);
+    assert.equal(off.body.status, 'disabled');
+  } finally { await disabled.stop(); }
+
+  const enabled = createApp({ provider, refereeProvider, dataDir, nowFn: () => Date.parse('2026-12-03T07:00:00Z'), log: () => {} });
+  const enabledPort = await enabled.start(0);
+  try {
+    const on = await get(enabledPort, '/api/referees?date=2026-12-03');
+    assert.equal(on.status, 200);
+    assert.equal(on.body.source, 'Sofascore (unofficial public web API)');
+    assert.equal(on.body.assignments[0].referee.name, 'Referee X');
+    assert.equal(on.body.refereeStats['77'].competitions[0].appearances, 12);
+  } finally { await enabled.stop(); }
+});
