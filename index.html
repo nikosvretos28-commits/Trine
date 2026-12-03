@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="el">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trine</title>
+<meta name="description" content="Καθημερινές προ-αγωνιστικές προτάσεις: Ιππο alert και Book alert.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@800&family=JetBrains+Mono:wght@400;500;700&family=Manrope:wght@400;500;600;800&display=swap">
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f3f4f7; --surface: #ffffff; --faint: #eceef4; --fg: #0b1020; --muted: #5b6477; --line: #dadde6;
+  --accent: #2a3ff0; --accent-ink: #ffffff; --accent-soft: #e3e7fd; --bad: #a3321f;
+  --font-brand: "Bricolage Grotesque", "Manrope", system-ui, sans-serif;
+  --font-body: "Manrope", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-data: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #0a0d15; --surface: #121724; --faint: #0e1320; --fg: #e8ebf4; --muted: #8d96ab; --line: #232a3b;
+          --accent: #8c9bff; --accent-ink: #0a0d15; --accent-soft: #1b2347; --bad: #ff8d78; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 15px; line-height: 1.55;
+  padding: 20px max(16px, env(safe-area-inset-right)) 64px max(16px, env(safe-area-inset-left)); }
+.wrap { max-width: 920px; margin: 0 auto; display: flex; flex-direction: column; gap: 36px; }
+.num { font-family: var(--font-data); font-variant-numeric: tabular-nums; }
+.note { color: var(--muted); font-size: 0.86rem; margin: 0; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.brand { display: flex; align-items: center; gap: 10px; }
+.brand svg { width: 34px; height: 30px; color: var(--fg); }
+.wordmark { font-family: var(--font-brand); font-weight: 800; font-size: 1.5rem; letter-spacing: 0.02em; line-height: 1; }
+.chip { font-size: 0.78rem; color: var(--muted); border: 1px solid var(--line); border-radius: 99px; padding: 4px 12px; background: var(--surface); }
+.hero h1 { font-family: var(--font-brand); font-size: clamp(2.1rem, 6vw, 3.4rem); line-height: 1.04; font-weight: 800; letter-spacing: -0.03em; margin: 0 0 12px; text-wrap: balance; }
+.hero h1 em { font-style: normal; color: var(--accent); }
+.hero p { margin: 0; color: var(--muted); max-width: 56ch; }
+section { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+h2 { font-size: 1.15rem; font-weight: 800; letter-spacing: -0.01em; margin: 0; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+h2 .note { font-weight: 500; }
+.list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.sg { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 6px 14px; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px 18px; }
+.gl { width: 44px; height: 40px; color: var(--fg); }
+.who { min-width: 0; }
+.who b { display: block; font-weight: 800; overflow-wrap: anywhere; }
+.who .m { color: var(--accent); font-weight: 700; font-size: 0.95rem; }
+.who .s { color: var(--muted); font-size: 0.8rem; }
+.score { font-size: 1.9rem; font-weight: 700; line-height: 1; text-align: right; }
+.score small { font-size: 0.95rem; color: var(--muted); }
+.lvls { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; padding-top: 8px; }
+.lv { display: grid; gap: 5px; font-size: 0.78rem; color: var(--muted); }
+.lv div { display: flex; justify-content: space-between; gap: 6px; }
+.lv b { color: var(--fg); font-weight: 500; }
+.lv i { display: block; height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--accent) var(--w), var(--line) var(--w)); }
+.empty, .banner { padding: 18px; color: var(--muted); background: var(--surface); border: 1px dashed var(--line); border-radius: 14px; }
+.banner.err { color: var(--bad); border-style: solid; }
+details { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px 18px; }
+details summary { cursor: pointer; font-weight: 600; }
+details ul { margin: 10px 0 0; padding-left: 18px; color: var(--muted); }
+@media (max-width: 560px) { .sg { padding: 14px; } .lvls { gap: 8px; } .lv div { flex-direction: column; gap: 0; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
+  <clipPath id="tc1"><circle cx="24" cy="22" r="16"/></clipPath>
+  <clipPath id="tc2"><circle cx="40" cy="22" r="16"/></clipPath>
+  <symbol id="tri" viewBox="6 4 52 50">
+    <g clip-path="url(#tc1)"><g clip-path="url(#tc2)"><circle cx="32" cy="36" r="16" style="fill:var(--accent)"/></g></g>
+    <g fill="none" stroke="currentColor" stroke-width="2"><circle cx="24" cy="22" r="16"/><circle cx="40" cy="22" r="16"/><circle cx="32" cy="36" r="16"/></g>
+  </symbol>
+</defs></svg>
+
+<div class="wrap">
+  <div class="top">
+    <div class="brand"><svg viewBox="6 4 52 50" aria-hidden="true"><use href="#tri"/></svg><span class="wordmark">TRINE</span></div>
+    <span class="chip" id="status">Φόρτωση…</span>
+  </div>
+  <div class="hero">
+    <h1>Τρία επίπεδα.<br><em>Μία συμφωνία.</em></h1>
+    <p>Προτείνω μόνο όταν το πλήρες ιστορικό, οι τελευταίες σεζόν και η φόρμα των 7 αγώνων δείχνουν στην ίδια κατεύθυνση. Οι προτάσεις υπολογίζονται μόνες τους κάθε πρωί, μόνο για Α' εθνικές.</p>
+  </div>
+  <div id="banner"></div>
+  <section>
+    <h2>Ιππο alert <span class="note">μία πρόταση ανά παιχνίδι, έως 7</span></h2>
+    <div id="ippo"></div>
+  </section>
+  <section>
+    <h2>Book alert <span class="note">ισοπαλίες, έως 7</span></h2>
+    <div id="book"></div>
+  </section>
+  <div id="extra"></div>
+  <p class="note">Τεκμηριωμένες επιλογές, όχι εγγυημένες. Οι αποδόσεις περιέχουν ήδη μεγάλο μέρος αυτών των δεδομένων. Το ιστορικό μεταξύ δύο ομάδων προέρχεται μόνο από αγώνες πρωταθλήματος.</p>
+</div>
+
+<script>
+(function () {
+  var LG = { "eng.1": "Αγγλία", "sco.1": "Σκωτία", "ger.1": "Γερμανία", "ita.1": "Ιταλία", "esp.1": "Ισπανία", "fra.1": "Γαλλία",
+    "ned.1": "Ολλανδία", "bel.1": "Βέλγιο", "por.1": "Πορτογαλία", "tur.1": "Τουρκία", "gre.1": "Ελλάδα", "arg.1": "Αργεντινή",
+    "aut.1": "Αυστρία", "bra.1": "Βραζιλία", "den.1": "Δανία", "fin.1": "Φινλανδία", "irl.1": "Ιρλανδία", "jpn.1": "Ιαπωνία",
+    "mex.1": "Μεξικό", "nor.1": "Νορβηγία", "pol.1": "Πολωνία", "rou.1": "Ρουμανία", "rus.1": "Ρωσία", "swe.1": "Σουηδία",
+    "sui.1": "Ελβετία", "usa.1": "ΗΠΑ" };
+  var LEVELS = ["Ιστορικό", "3 χρόνια", "Φόρμα"];
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  function pct(p) { return Math.round(p * 100) + "%"; }
+  function time(iso) {
+    if (!iso) return "";
+    try { return new Intl.DateTimeFormat("el-GR", { timeZone: "Europe/Athens", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(iso)); } catch (e) { return ""; }
+  }
+  function list(items, isDraw) {
+    if (!items.length) return '<div class="empty">Καμία πρόταση σήμερα. Κανένας αγώνας δεν συμφωνεί και στα τρία επίπεδα, και δεν συμπληρώνω με το ζόρι.</div>';
+    return '<ul class="list">' + items.map(function (x) {
+      var t = time(x.kickoff);
+      return '<li class="sg"><svg class="gl" viewBox="6 4 52 50" aria-hidden="true"><use href="#tri"/></svg>' +
+        '<div class="who"><b>' + esc(x.home) + " – " + esc(x.away) + '</b><span class="m">' + esc(x.market) + '</span> <span class="s">· ' + esc(LG[x.league] || x.league) + (t ? " · " + t : "") + "</span></div>" +
+        '<div class="score num">' + Math.round(x.score * 100) + "<small>%</small></div>" +
+        '<div class="lvls">' + x.levels.map(function (p, i) {
+          var n = x.sample ? [x.sample.h2h, x.sample.threeYears, x.sample.form][i] : "";
+          return '<div class="lv"><div><span>' + LEVELS[i] + (n ? " (" + n + ")" : "") + '</span><b class="num">' + pct(p) + '</b></div><i style="--w:' + Math.round(p * (isDraw ? 200 : 100)) + '%"></i></div>';
+        }).join("") + "</div></li>";
+    }).join("") + "</ul>";
+  }
+  var timer;
+  function render(d) {
+    var st = document.getElementById("status"), banner = document.getElementById("banner");
+    var wait = 5 * 60 * 1000;
+    if (d.status !== "ready") {
+      st.textContent = d.running ? "Υπολογίζω…" : "Σε αναμονή";
+      banner.innerHTML = '<div class="banner' + (d.lastError ? " err" : "") + '">' +
+        (d.lastError ? "Η τελευταία εκτέλεση απέτυχε: " + esc(d.lastError) + " Θα ξαναδοκιμάσει μόνη της." : "Οι προτάσεις της ημέρας υπολογίζονται από τις 06:00 ώρα Ελλάδας. Η σελίδα ανανεώνεται μόνη της.") + "</div>";
+      document.getElementById("ippo").innerHTML = ""; document.getElementById("book").innerHTML = "";
+      wait = 15000;
+    } else {
+      var stale = d.date !== d.today;
+      st.textContent = d.date + " · " + d.fixtures + " αγώνες Α' εθνικών";
+      banner.innerHTML = stale ? '<div class="banner">Οι προτάσεις που βλέπεις είναι της ' + esc(d.date) + '. Οι σημερινές θα εμφανιστούν μετά τις 06:00.</div>' : "";
+      document.getElementById("ippo").innerHTML = list(d.ippoAlert || [], false);
+      document.getElementById("book").innerHTML = list(d.bookAlert || [], true);
+      var extra = "";
+      if ((d.unmatched || []).length) extra += "<details><summary>Αγώνες που δεν αναλύθηκαν (" + d.unmatched.length + ")</summary><ul>" +
+        d.unmatched.map(function (u) { return "<li>" + esc(u.home) + " – " + esc(u.away) + " (δεν ταίριαξαν τα ονόματα των ομάδων)</li>"; }).join("") + "</ul></details>";
+      document.getElementById("extra").innerHTML = extra;
+    }
+    clearTimeout(timer); timer = setTimeout(load, wait);
+  }
+  function load() {
+    fetch("/api/picks", { cache: "no-store" }).then(function (r) { return r.json(); }).then(render).catch(function () {
+      document.getElementById("status").textContent = "Χωρίς σύνδεση";
+      clearTimeout(timer); timer = setTimeout(load, 30000);
+    });
+  }
+  load();
+})();
+</script>
+</body>
+</html>

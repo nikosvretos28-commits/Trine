@@ -1,0 +1,555 @@
+'use strict';
+
+/*
+ * TRINE backend.
+ *
+ * Serves index.html and GET /api/picks. Once a day (from 06:00 Europe/Athens) it builds
+ * two lists for today's first-division fixtures:
+ *   - Ippo alert: one win pick per match, only when all three levels agree
+ *   - Book alert: draws, only when all three levels show a high draw rate
+ * The three levels are: league head-to-head history, the last 3 years, and the last 7 matches.
+ *
+ * Every number comes from real ESPN results. Nothing is estimated or filled in: a match with
+ * too little history is simply not proposed.
+ *
+ * No npm dependencies. Needs Node >= 18.
+ */
+
+const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+
+/* ------------------------------------------------------------------ config */
+
+function numEnv(name, fallback) {
+  const raw = process.env[name];
+  if (raw === undefined || raw === '') return fallback;
+  const value = Number(raw);
+  if (!Number.isFinite(value)) throw new Error(`Environment variable ${name} must be a number, got "${raw}"`);
+  return value;
+}
+
+const LEAGUES = [
+  'eng.1', 'sco.1', 'ger.1', 'ita.1', 'esp.1', 'fra.1', 'ned.1', 'bel.1', 'por.1', 'tur.1', 'gre.1', 'arg.1', 'aut.1',
+  'bra.1', 'den.1', 'fin.1', 'irl.1', 'jpn.1', 'mex.1', 'nor.1', 'pol.1', 'rou.1', 'rus.1', 'swe.1', 'sui.1', 'usa.1'
+];
+
+const DEFAULTS = {
+  tz: 'Europe/Athens',
+  runFromMinute: 6 * 60,            // 06:00 Athens
+  retryMs: 15 * 60 * 1000,          // wait after a failed run
+  maxPerList: 7,
+  historySeasons: 8,                // seasons of head-to-head history fetched per team
+  threeYearsDays: Math.round(3 * 365.25),
+  formGames: 7,
+  minH2h: 4,                        // minimum past league meetings between the two teams
+  minThreeYears: 15,                // minimum home games (home team) and away games (away team)
+  winMin: 0.5,                      // Ippo: picked side must reach this share at every level
+  drawMin: 0.34                     // Book: draw share required at every level
+};
+
+function loadConfig() {
+  return {
+    ...DEFAULTS,
+    historySeasons: numEnv('HISTORY_SEASONS', DEFAULTS.historySeasons),
+    minH2h: numEnv('MIN_H2H', DEFAULTS.minH2h),
+    minThreeYears: numEnv('MIN_THREE_YEARS', DEFAULTS.minThreeYears),
+    winMin: numEnv('WIN_MIN', DEFAULTS.winMin),
+    drawMin: numEnv('DRAW_MIN', DEFAULTS.drawMin),
+    maxPerList: numEnv('MAX_PER_LIST', DEFAULTS.maxPerList)
+  };
+}
+
+/* -------------------------------------------------------------------- time */
+
+function athensParts(ms, tz = DEFAULTS.tz) {
+  const fmt = new Intl.DateTimeFormat('en-CA', {
+    timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+  });
+  const p = Object.fromEntries(fmt.formatToParts(new Date(ms)).map(x => [x.type, x.value]));
+  return { date: `${p.year}-${p.month}-${p.day}`, minutes: Number(p.hour) * 60 + Number(p.minute), year: Number(p.year) };
+}
+
+// "2026-12-03" shifted by n days, returned as YYYYMMDD (the format the ESPN scoreboard expects).
+function shiftDate(dateStr, days) {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10).replace(/-/g, '');
+}
+
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+/* -------------------------------------------------------------- statistics */
+
+// result of a match from the point of view of one team: 'W' | 'D' | 'L'
+function resultFor(match, teamId) {
+  const home = match.homeId === teamId;
+  const goalsFor = home ? match.hg : match.ag;
+  const goalsAgainst = home ? match.ag : match.hg;
+  return goalsFor > goalsAgainst ? 'W' : goalsFor < goalsAgainst ? 'L' : 'D';
+}
+
+function rates(results) {
+  const n = results.length;
+  if (!n) return null;
+  const count = { W: 0, D: 0, L: 0 };
+  for (const r of results) count[r] += 1;
+  return { n, W: count.W / n, D: count.D / n, L: count.L / n };
+}
+
+// Home team's record vs away team's record, folded into one [home win, draw, away win] estimate.
+// The two records are kept in `teams` so a pick can require BOTH teams to point the same way,
+// instead of letting one extreme team carry an average.
+function combine(homeRates, awayRates) {
+  if (!homeRates || !awayRates) return null;
+  return {
+    p: [(homeRates.W + awayRates.L) / 2, (homeRates.D + awayRates.D) / 2, (homeRates.L + awayRates.W) / 2],
+    n: Math.min(homeRates.n, awayRates.n),
+    teams: { home: homeRates, away: awayRates }
+  };
+}
+
+// For outcome idx (0 = home win, 1 = draw, 2 = away win): the share each team's own record gives it.
+// The head-to-head level has a single series, so it contributes one number.
+function ownRates(level, idx) {
+  if (!level.teams) return [level.p[idx]];
+  return [level.teams.home['WDL'[idx]], level.teams.away['LDW'[idx]]];
+}
+
+// Level 1: league meetings between exactly these two teams, any venue, oriented to today's home team.
+function levelHistory(homeId, awayId, homeHistory, cfg) {
+  const meetings = homeHistory.filter(m =>
+    (m.homeId === homeId && m.awayId === awayId) || (m.homeId === awayId && m.awayId === homeId));
+  const r = rates(meetings.map(m => resultFor(m, homeId)));
+  if (!r || r.n < cfg.minH2h) return null;
+  return { p: [r.W, r.D, r.L], n: r.n };
+}
+
+// Level 2: last 3 years. Home team's home games against the away team's away games.
+function levelThreeYears(homeId, awayId, homeHistory, awayHistory, nowMs, cfg) {
+  const since = nowMs - cfg.threeYearsDays * 86400000;
+  const homeGames = homeHistory.filter(m => m.homeId === homeId && m.date >= since).map(m => resultFor(m, homeId));
+  const awayGames = awayHistory.filter(m => m.awayId === awayId && m.date >= since).map(m => resultFor(m, awayId));
+  const level = combine(rates(homeGames), rates(awayGames));
+  if (!level || level.n < cfg.minThreeYears) return null;
+  return level;
+}
+
+// Level 3: each team's last N league matches, any venue. Needs the full N for both teams.
+function levelForm(homeId, awayId, homeHistory, awayHistory, nowMs, cfg) {
+  const last = (history, teamId) => history.filter(m => m.date <= nowMs).slice(0, cfg.formGames).map(m => resultFor(m, teamId));
+  const homeGames = last(homeHistory, homeId);
+  const awayGames = last(awayHistory, awayId);
+  if (homeGames.length < cfg.formGames || awayGames.length < cfg.formGames) return null;
+  return combine(rates(homeGames), rates(awayGames));
+}
+
+const round4 = x => Math.round(x * 10000) / 10000;
+
+// Decide whether a fixture produces an Ippo and/or a Book pick. homeHistory/awayHistory are sorted newest first.
+function evaluateFixture(fixture, homeHistory, awayHistory, nowMs, cfg) {
+  const homeId = fixture.home.id;
+  const awayId = fixture.away.id;
+  const levels = [
+    levelHistory(homeId, awayId, homeHistory, cfg),
+    levelThreeYears(homeId, awayId, homeHistory, awayHistory, nowMs, cfg),
+    levelForm(homeId, awayId, homeHistory, awayHistory, nowMs, cfg)
+  ];
+  if (levels.some(l => !l)) return { ippo: null, book: null, reason: 'insufficient_history' };
+
+  const sample = { h2h: levels[0].n, threeYears: levels[1].n, form: levels[2].n };
+  const make = (idx, market) => {
+    const probs = levels.map(l => round4(l.p[idx]));
+    return {
+      home: fixture.home.name,
+      away: fixture.away.name,
+      market,
+      league: fixture.league,
+      kickoff: fixture.kickoff,
+      score: round4(probs.reduce((a, b) => a + b, 0) / probs.length),
+      levels: probs,
+      sample
+    };
+  };
+
+  let ippo = null;
+  for (const [idx, team] of [[0, fixture.home.name], [2, fixture.away.name]]) {
+    const other = idx === 0 ? 2 : 0;
+    const agrees = levels.every(l =>
+      l.p[idx] >= cfg.winMin && l.p[idx] > l.p[1] && l.p[idx] > l.p[other] &&
+      ownRates(l, idx).every(share => share >= cfg.winMin));
+    if (agrees) ippo = make(idx, `Νίκη ${team}`);
+  }
+  const drawAgrees = levels.every(l => l.p[1] >= cfg.drawMin && ownRates(l, 1).every(share => share >= cfg.drawMin));
+  const book = drawAgrees ? make(1, 'Ισοπαλία') : null;
+  return { ippo, book, reason: 'ok' };
+}
+
+const bySignal = (a, b) => b.score - a.score || String(a.kickoff).localeCompare(String(b.kickoff));
+
+async function buildPicks(provider, dateStr, nowMs, cfg) {
+  const { fixtures, okLeagues, failedLeagues } = await provider.getFixtures(dateStr);
+  const unmatched = [];
+  const skipped = [];
+  const ippoAll = [];
+  const bookAll = [];
+  let insufficient = 0;
+
+  const histories = new Map();
+  const history = (league, teamId) => {
+    const key = `${league}:${teamId}`;
+    if (!histories.has(key)) histories.set(key, loadHistory(provider, league, teamId, nowMs, cfg));
+    return histories.get(key);
+  };
+
+  await Promise.all(fixtures.map(async fixture => {
+    if (!fixture.home.id || !fixture.away.id) {
+      unmatched.push({ home: fixture.home.name || '?', away: fixture.away.name || '?' });
+      return;
+    }
+    try {
+      const [homeHistory, awayHistory] = await Promise.all([
+        history(fixture.league, fixture.home.id),
+        history(fixture.league, fixture.away.id)
+      ]);
+      const result = evaluateFixture(fixture, homeHistory, awayHistory, nowMs, cfg);
+      if (result.reason !== 'ok') insufficient += 1;
+      if (result.ippo) ippoAll.push(result.ippo);
+      if (result.book) bookAll.push(result.book);
+    } catch (err) {
+      skipped.push({ home: fixture.home.name, away: fixture.away.name, reason: String(err && err.message || err) });
+    }
+  }));
+
+  return {
+    date: dateStr,
+    fixtures: fixtures.length,
+    ippoAlert: ippoAll.sort(bySignal).slice(0, cfg.maxPerList),
+    bookAlert: bookAll.sort(bySignal).slice(0, cfg.maxPerList),
+    unmatched,
+    skipped,
+    stats: { analysed: fixtures.length - unmatched.length - skipped.length, insufficientHistory: insufficient },
+    coverage: { ok: okLeagues, failed: failedLeagues },
+    generatedAt: new Date(nowMs).toISOString()
+  };
+}
+
+async function loadHistory(provider, league, teamId, nowMs, cfg) {
+  const year = athensParts(nowMs).year;
+  const seasons = [];
+  for (let y = year; y >= year - cfg.historySeasons; y--) seasons.push(y);
+  const parts = await Promise.all(seasons.map(season => provider.getTeamMatches(league, teamId, season)));
+  const seen = new Set();
+  const all = [];
+  for (const part of parts) {
+    for (const match of part) {
+      if (seen.has(match.id)) continue;
+      seen.add(match.id);
+      all.push(match);
+    }
+  }
+  return all.sort((a, b) => b.date - a.date);
+}
+
+/* -------------------------------------------------------------- ESPN data */
+
+const ESPN_BASE = 'https://site.api.espn.com/apis/site/v2/sports/soccer';
+const USER_AGENT = 'Trine/1.0';
+
+function createLimiter(max) {
+  let active = 0;
+  const queue = [];
+  const next = () => {
+    if (active >= max || !queue.length) return;
+    active += 1;
+    const { fn, resolve, reject } = queue.shift();
+    fn().then(resolve, reject).finally(() => { active -= 1; next(); });
+  };
+  return fn => new Promise((resolve, reject) => { queue.push({ fn, resolve, reject }); next(); });
+}
+
+// Returns parsed JSON, null for 400/404 ("no such thing"), and throws after retries for anything else.
+async function fetchJson(url, fetchImpl, tries = 3) {
+  let lastError;
+  for (let attempt = 0; attempt < tries; attempt++) {
+    try {
+      const res = await fetchImpl(url, {
+        headers: { accept: 'application/json', 'user-agent': USER_AGENT },
+        signal: AbortSignal.timeout(15000)
+      });
+      if (res.status === 400 || res.status === 404) return null;
+      if (res.ok) return await res.json();
+      lastError = new Error(`HTTP ${res.status} from ${url}`);
+      if (res.status !== 429 && res.status < 500) { lastError.noRetry = true; throw lastError; }
+    } catch (err) {
+      lastError = err;
+      if (err && err.noRetry) break;
+    }
+    await sleep(500 * 2 ** attempt);
+  }
+  throw lastError;
+}
+
+const scoreValue = score => {
+  const raw = score && typeof score === 'object' ? (score.value ?? score.displayValue) : score;
+  if (raw === null || raw === undefined || raw === '') return NaN;
+  return Number(raw);
+};
+
+// One upcoming fixture from a scoreboard event. Returns null if it is not usable.
+function parseFixture(event, leagueCode) {
+  const comp = event && event.competitions && event.competitions[0];
+  if (!comp) return null;
+  const sides = comp.competitors || [];
+  const home = sides.find(s => s.homeAway === 'home');
+  const away = sides.find(s => s.homeAway === 'away');
+  if (!home || !away) return null;
+  const kickoffMs = Date.parse(event.date || comp.date || '');
+  if (!Number.isFinite(kickoffMs)) return null;
+  const side = s => ({ id: String((s.team && s.team.id) || s.id || ''), name: String((s.team && s.team.displayName) || '') });
+  return {
+    eventId: String(event.id),
+    league: leagueCode,
+    kickoff: new Date(kickoffMs).toISOString(),
+    kickoffMs,
+    state: (event.status && event.status.type && event.status.type.state) || (comp.status && comp.status.type && comp.status.type.state) || '',
+    home: side(home),
+    away: side(away)
+  };
+}
+
+// One finished league match from a team-schedule event. Returns null for anything else.
+function parseFinishedMatch(event, leagueCode) {
+  const comp = event && event.competitions && event.competitions[0];
+  if (!comp) return null;
+  if (event.league && event.league.slug && event.league.slug !== leagueCode) return null; // league matches only
+  const type = (event.status && event.status.type) || (comp.status && comp.status.type) || {};
+  if (type.completed !== true) return null;
+  const sides = comp.competitors || [];
+  const home = sides.find(s => s.homeAway === 'home');
+  const away = sides.find(s => s.homeAway === 'away');
+  if (!home || !away) return null;
+  const hg = scoreValue(home.score);
+  const ag = scoreValue(away.score);
+  const date = Date.parse(event.date || comp.date || '');
+  if (!Number.isFinite(hg) || !Number.isFinite(ag) || !Number.isFinite(date)) return null;
+  const id = (s) => String((s.team && s.team.id) || s.id || '');
+  if (!id(home) || !id(away)) return null;
+  return { id: String(event.id), date, homeId: id(home), awayId: id(away), hg, ag };
+}
+
+const safeName = s => String(s).replace(/[^A-Za-z0-9._-]/g, '_');
+
+function createEspnProvider({ dataDir, fetchImpl = fetch, leagues = LEAGUES, concurrency = 5, nowFn = Date.now, tz = DEFAULTS.tz }) {
+  const limited = createLimiter(concurrency);
+  const cacheDir = path.join(dataDir, 'cache');
+
+  const readCache = (file, ttlMs) => {
+    try {
+      const stat = fs.statSync(file);
+      if (Date.now() - stat.mtimeMs > ttlMs) return null;
+      return JSON.parse(fs.readFileSync(file, 'utf8'));
+    } catch (_) { return null; }
+  };
+  const writeCache = (file, value) => {
+    try {
+      fs.mkdirSync(cacheDir, { recursive: true });
+      fs.writeFileSync(file, JSON.stringify(value));
+    } catch (_) { /* the cache is only an optimisation */ }
+  };
+
+  return {
+    async getFixtures(dateStr) {
+      const dates = [-1, 0, 1].map(d => shiftDate(dateStr, d));
+      const jobs = [];
+      for (const league of leagues) for (const d of dates) jobs.push({ league, d });
+
+      const results = await Promise.all(jobs.map(async job => {
+        try {
+          const data = await limited(() => fetchJson(`${ESPN_BASE}/${job.league}/scoreboard?dates=${job.d}`, fetchImpl));
+          return { ...job, data };
+        } catch (err) { return { ...job, error: err }; }
+      }));
+
+      const okLeagues = new Set();
+      const seen = new Set();
+      const fixtures = [];
+      for (const r of results) {
+        if (!r.data) continue;
+        okLeagues.add(r.league);
+        for (const event of r.data.events || []) {
+          const fixture = parseFixture(event, r.league);
+          if (!fixture) continue;
+          const key = `${fixture.league}:${fixture.eventId}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          if (fixture.state !== 'pre') continue;
+          if (athensParts(fixture.kickoffMs, tz).date !== dateStr) continue;
+          fixtures.push(fixture);
+        }
+      }
+      const failedLeagues = leagues.filter(l => !okLeagues.has(l));
+      if (!okLeagues.size) throw new Error('Δεν απάντησε καμία διοργάνωση από το ESPN.');
+      fixtures.sort((a, b) => a.kickoffMs - b.kickoffMs);
+      return { fixtures, okLeagues: [...okLeagues], failedLeagues };
+    },
+
+    async getTeamMatches(league, teamId, season) {
+      const currentYear = athensParts(nowFn(), tz).year;
+      const ttl = season <= currentYear - 2 ? 30 * 86400000 : 12 * 3600000;
+      const file = path.join(cacheDir, `${safeName(league)}_${safeName(teamId)}_${safeName(season)}.json`);
+      const cached = readCache(file, ttl);
+      if (cached) return cached;
+
+      const data = await limited(() => fetchJson(`${ESPN_BASE}/${league}/teams/${teamId}/schedule?season=${season}`, fetchImpl));
+      const matches = [];
+      for (const event of (data && data.events) || []) {
+        const match = parseFinishedMatch(event, league);
+        if (match) matches.push(match);
+      }
+      writeCache(file, matches);
+      return matches;
+    }
+  };
+}
+
+/* --------------------------------------------------------------------- app */
+
+const SECURITY_HEADERS = {
+  'x-content-type-options': 'nosniff',
+  'referrer-policy': 'no-referrer',
+  'content-security-policy': "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; " +
+    "font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+};
+
+function createApp(options = {}) {
+  const cfg = options.cfg || loadConfig();
+  const nowFn = options.nowFn || Date.now;
+  const dataDir = options.dataDir || process.env.DATA_DIR || path.join(__dirname, 'data');
+  const provider = options.provider || createEspnProvider({ dataDir, nowFn });
+  const adminToken = options.adminToken !== undefined ? options.adminToken : (process.env.ADMIN_TOKEN || '');
+  const indexFile = options.indexFile || path.join(__dirname, 'index.html');
+  const picksFile = path.join(dataDir, 'picks.json');
+  const log = options.log || ((...args) => console.log('[trine]', ...args));
+
+  const state = { picks: null, running: false, lastError: null, lastAttemptAt: 0 };
+
+  try { state.picks = JSON.parse(fs.readFileSync(picksFile, 'utf8')); } catch (_) { /* first start */ }
+
+  async function runNow() {
+    if (state.running) return false;
+    state.running = true;
+    state.lastAttemptAt = Date.now();
+    const startedAt = nowFn();
+    const dateStr = athensParts(startedAt, cfg.tz).date;
+    log(`building picks for ${dateStr}`);
+    try {
+      const picks = await buildPicks(provider, dateStr, startedAt, cfg);
+      state.picks = picks;
+      state.lastError = null;
+      try {
+        fs.mkdirSync(dataDir, { recursive: true });
+        fs.writeFileSync(`${picksFile}.tmp`, JSON.stringify(picks));
+        fs.renameSync(`${picksFile}.tmp`, picksFile);
+      } catch (err) { log('could not save picks.json:', err.message); }
+      log(`done: ${picks.fixtures} fixtures, ${picks.ippoAlert.length} ippo, ${picks.bookAlert.length} book, ` +
+        `${picks.stats.insufficientHistory} without enough history, ${picks.skipped.length} skipped, ${picks.coverage.failed.length} leagues unavailable`);
+    } catch (err) {
+      state.lastError = String(err && err.message || err);
+      log('run failed:', state.lastError);
+    } finally {
+      state.running = false;
+    }
+    return true;
+  }
+
+  // Runs the job when today's picks are missing and it is 06:00 or later in Athens.
+  // Called by the timer and by every /api/picks request, so a sleeping host still catches up.
+  function ensureFresh() {
+    if (state.running) return;
+    const now = athensParts(nowFn(), cfg.tz);
+    if (now.minutes < cfg.runFromMinute) return;
+    if (state.picks && state.picks.date === now.date) return;
+    if (Date.now() - state.lastAttemptAt < cfg.retryMs) return;
+    runNow();
+  }
+
+  function payload() {
+    const base = { today: athensParts(nowFn(), cfg.tz).date, running: state.running, lastError: state.lastError };
+    if (!state.picks) return { ...base, status: 'pending' };
+    return { ...base, status: 'ready', ...state.picks };
+  }
+
+  const sendJson = (res, code, body, extra = {}) => {
+    const text = JSON.stringify(body);
+    res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...SECURITY_HEADERS, ...extra });
+    res.end(text);
+  };
+  const sendText = (res, code, text, type = 'text/plain; charset=utf-8') => {
+    res.writeHead(code, { 'content-type': type, ...SECURITY_HEADERS });
+    res.end(text);
+  };
+
+  const tokenOk = req => {
+    if (!adminToken) return false;
+    const given = Buffer.from(String(req.headers['x-admin-token'] || ''));
+    const wanted = Buffer.from(adminToken);
+    return given.length === wanted.length && crypto.timingSafeEqual(given, wanted);
+  };
+
+  const server = http.createServer((req, res) => {
+    let pathname;
+    try { pathname = new URL(req.url, 'http://localhost').pathname; } catch (_) { return sendText(res, 400, 'Bad request'); }
+    const isRead = req.method === 'GET' || req.method === 'HEAD';
+
+    if (pathname === '/api/picks' && isRead) { ensureFresh(); return sendJson(res, 200, payload()); }
+    if (pathname === '/healthz' && isRead) return sendText(res, 200, 'ok');
+    if ((pathname === '/' || pathname === '/index.html') && isRead) {
+      try { return sendText(res, 200, fs.readFileSync(indexFile, 'utf8'), 'text/html; charset=utf-8'); }
+      catch (_) { return sendText(res, 500, 'index.html λείπει από τον διακομιστή'); }
+    }
+    if (pathname === '/api/run' && req.method === 'POST') {
+      if (!adminToken) return sendText(res, 404, 'Not found');
+      if (!tokenOk(req)) return sendJson(res, 403, { error: 'forbidden' });
+      runNow();
+      return sendJson(res, 202, { started: true });
+    }
+    if (['/api/picks', '/healthz', '/', '/index.html', '/api/run'].includes(pathname)) return sendText(res, 405, 'Method not allowed');
+    return sendText(res, 404, 'Not found');
+  });
+
+  let timer = null;
+  return {
+    server,
+    state,
+    runNow,
+    ensureFresh,
+    start(port) {
+      timer = setInterval(ensureFresh, 60 * 1000);
+      timer.unref();
+      ensureFresh();
+      return new Promise(resolve => server.listen(port, () => resolve(server.address().port)));
+    },
+    stop() {
+      if (timer) clearInterval(timer);
+      return new Promise(resolve => server.close(() => resolve()));
+    }
+  };
+}
+
+/* ------------------------------------------------------------------- main */
+
+if (require.main === module) {
+  const app = createApp();
+  const port = numEnv('PORT', 3000);
+  app.start(port).then(p => console.log(`[trine] listening on ${p}`));
+  const shutdown = () => app.stop().then(() => process.exit(0));
+  process.on('SIGTERM', shutdown);
+  process.on('SIGINT', shutdown);
+  process.on('unhandledRejection', err => console.error('[trine] unhandled rejection:', err));
+}
+
+module.exports = {
+  createApp, createEspnProvider, buildPicks, evaluateFixture, parseFixture, parseFinishedMatch,
+  rates, combine, resultFor, athensParts, shiftDate, DEFAULTS, LEAGUES
+};

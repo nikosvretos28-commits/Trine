@@ -1,0 +1,390 @@
+'use strict';
+
+/*
+ * Tests for the Trine backend.
+ *
+ * IMPORTANT: every match result in this file is SYNTHETIC TEST DATA, written only to check the
+ * arithmetic and the decision rules. None of it is ever used by the application itself.
+ */
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const {
+  createApp, createEspnProvider, buildPicks, evaluateFixture, parseFixture, parseFinishedMatch,
+  rates, combine, athensParts, shiftDate, DEFAULTS, LEAGUES
+} = require('../server.js');
+
+const DAY = 86400000;
+const NOW = Date.parse('2026-12-03T07:00:00Z');
+const cfg = { ...DEFAULTS };
+
+let uid = 0;
+// results is a string like "WWDL", newest first. venue says where `teamId` played those games.
+function games(teamId, results, { venue, endMs = NOW - DAY, stepDays = 7, opp = 'x' }) {
+  return results.split('').map((r, i) => {
+    const [mine, theirs] = r === 'W' ? [2, 0] : r === 'D' ? [1, 1] : [0, 2];
+    const home = venue === 'home';
+    return {
+      id: `g${++uid}`,
+      date: endMs - i * stepDays * DAY,
+      homeId: home ? teamId : opp,
+      awayId: home ? opp : teamId,
+      hg: home ? mine : theirs,
+      ag: home ? theirs : mine
+    };
+  });
+}
+
+// Five old league meetings between the two teams, written from `home`'s point of view.
+function meetings(home, away, results) {
+  const old = Date.parse('2021-01-01T00:00:00Z');
+  const half = Math.ceil(results.length / 2);
+  return [
+    ...games(home, results.slice(0, half), { venue: 'home', opp: away, endMs: old, stepDays: 100 }),
+    ...games(home, results.slice(half), { venue: 'away', opp: away, endMs: old - 600 * DAY, stepDays: 100 })
+  ];
+}
+
+const sortNewest = list => list.sort((a, b) => b.date - a.date);
+const fixture = (home = 'H', away = 'A', extra = {}) => ({
+  eventId: 'e1', league: 'eng.1', kickoff: '2026-12-03T19:30:00.000Z', kickoffMs: Date.parse('2026-12-03T19:30:00Z'),
+  state: 'pre', home: { id: home, name: `Team ${home}` }, away: { id: away, name: `Team ${away}` }, ...extra
+});
+
+/* -------------------------------------------------------------- statistics */
+
+test('rates and combine produce probabilities that sum to 1', () => {
+  const r = rates(['W', 'W', 'D', 'L']);
+  assert.deepEqual([r.n, r.W, r.D, r.L], [4, 0.5, 0.25, 0.25]);
+  assert.equal(rates([]), null);
+  const c = combine(rates(['W', 'W', 'D', 'L']), rates(['L', 'L', 'D', 'W']));
+  assert.ok(Math.abs(c.p.reduce((a, b) => a + b, 0) - 1) < 1e-12);
+  assert.deepEqual(c.p, [0.5, 0.25, 0.25]);
+  assert.equal(c.n, 4);
+});
+
+test('Athens date helpers', () => {
+  assert.equal(athensParts(Date.parse('2026-12-02T22:30:00Z')).date, '2026-12-03');
+  assert.equal(athensParts(Date.parse('2026-12-03T03:59:00Z')).minutes, 5 * 60 + 59);
+  assert.equal(athensParts(Date.parse('2026-12-03T04:00:00Z')).minutes, 6 * 60);
+  assert.equal(shiftDate('2026-12-31', 1), '20270101');
+  assert.equal(shiftDate('2026-03-01', -1), '20260228');
+});
+
+/* ---------------------------------------------------------- decision rules */
+
+function agreeingHistories() {
+  const home = sortNewest([
+    ...meetings('H', 'A', 'WWWWD'),
+    ...games('H', 'WWWWWWDWWWLWWWDL', { venue: 'home' })
+  ]);
+  const away = sortNewest([
+    ...meetings('H', 'A', 'WWWWD'),
+    ...games('A', 'LLLLLLDLLLWLLDWL', { venue: 'away' })
+  ]);
+  return { home, away };
+}
+
+test('Ippo pick when history, 3 years and form all point to the home win', () => {
+  const { home, away } = agreeingHistories();
+  const r = evaluateFixture(fixture(), home, away, NOW, cfg);
+  assert.equal(r.reason, 'ok');
+  assert.ok(r.ippo);
+  assert.equal(r.ippo.market, 'Νίκη Team H');
+  assert.equal(r.ippo.levels.length, 3);
+  assert.deepEqual(r.ippo.levels.slice(0, 2), [0.8, 0.75]);
+  assert.ok(Math.abs(r.ippo.levels[2] - 6 / 7) < 1e-3);
+  assert.ok(Math.abs(r.ippo.score - 0.8024) < 1e-4);
+  assert.deepEqual(r.ippo.sample, { h2h: 5, threeYears: 16, form: 7 });
+  assert.equal(r.book, null);
+});
+
+test('no pick when the form level disagrees', () => {
+  const { home } = agreeingHistories();
+  const away = sortNewest([
+    ...meetings('H', 'A', 'WWWWD'),
+    ...games('A', 'WWWWWWWLLLLLLDLL', { venue: 'away' })
+  ]);
+  const r = evaluateFixture(fixture(), home, away, NOW, cfg);
+  assert.equal(r.reason, 'ok');
+  assert.equal(r.ippo, null);
+  assert.equal(r.book, null);
+});
+
+test('away win pick is oriented to the away team', () => {
+  const home = sortNewest([
+    ...meetings('H', 'A', 'LLLLD'),
+    ...games('H', 'LLLLLLDLLLWLLDWL', { venue: 'home' })
+  ]);
+  const away = sortNewest([
+    ...meetings('H', 'A', 'LLLLD'),
+    ...games('A', 'WWWWWWDWWWLWWWDL', { venue: 'away' })
+  ]);
+  const r = evaluateFixture(fixture(), home, away, NOW, cfg);
+  assert.ok(r.ippo);
+  assert.equal(r.ippo.market, 'Νίκη Team A');
+});
+
+test('one extreme team cannot carry the average (win and draw)', () => {
+  // Home team wins almost everything at home, but the away team rarely loses away.
+  const home = sortNewest([...meetings('H', 'A', 'WWWWD'), ...games('H', 'WWWWWWWWWWWWWWWW', { venue: 'home' })]);
+  const away = sortNewest([...meetings('H', 'A', 'WWWWD'), ...games('A', 'DWWWWWWWWWWWWWWL', { venue: 'away' })]);
+  const r = evaluateFixture(fixture(), home, away, NOW, cfg);
+  assert.equal(r.reason, 'ok');
+  assert.equal(r.ippo, null);
+});
+
+test('too little history means no pick, never a guess', () => {
+  const { home, away } = agreeingHistories();
+  const fewMeetings = h => h.filter(m => !(m.date < Date.parse('2021-01-01') - 250 * DAY));
+  const r = evaluateFixture(fixture(), fewMeetings(home), fewMeetings(away), NOW, cfg);
+  assert.equal(r.reason, 'insufficient_history');
+  assert.equal(r.ippo, null);
+  assert.equal(r.book, null);
+
+  const shortForm = sortNewest([...meetings('H', 'A', 'WWWWD'), ...games('H', 'WWWWW', { venue: 'home' })]);
+  assert.equal(evaluateFixture(fixture(), shortForm, away, NOW, cfg).reason, 'insufficient_history');
+});
+
+test('Book pick needs a high draw share at every level', () => {
+  const home = sortNewest([...meetings('H', 'A', 'DDDDD'), ...games('H', 'D'.repeat(16), { venue: 'home' })]);
+  const away = sortNewest([...meetings('H', 'A', 'DDDDD'), ...games('A', 'D'.repeat(16), { venue: 'away' })]);
+  const r = evaluateFixture(fixture(), home, away, NOW, cfg);
+  assert.ok(r.book);
+  assert.equal(r.book.market, 'Ισοπαλία');
+  assert.deepEqual(r.book.levels, [1, 1, 1]);
+  assert.equal(r.ippo, null);
+
+  const mixed = sortNewest([...meetings('H', 'A', 'DDDDD'), ...games('H', 'WWWWWWWWWWWWWWWW', { venue: 'home' })]);
+  assert.equal(evaluateFixture(fixture(), mixed, away, NOW, cfg).book, null);
+});
+
+/* ------------------------------------------------------------- buildPicks */
+
+function fakeProvider(fixtures, histories, { failTeam } = {}) {
+  return {
+    async getFixtures() { return { fixtures, okLeagues: ['eng.1'], failedLeagues: [] }; },
+    async getTeamMatches(league, teamId) {
+      if (teamId === failTeam) throw new Error('boom');
+      return histories[teamId] || [];
+    }
+  };
+}
+
+function twoPairs() {
+  const strong = agreeingHistories();
+  const weakMeet = meetings('H2', 'A2', 'WWWDD');
+  return {
+    H: strong.home, A: strong.away,
+    H2: sortNewest([...weakMeet, ...games('H2', 'WWWWWWDWWWLWWWDL', { venue: 'home' })]),
+    A2: sortNewest([...weakMeet, ...games('A2', 'LLLLLLDLLLWLLDWL', { venue: 'away' })])
+  };
+}
+
+test('buildPicks sorts by score, caps the list, and separates unmatched and failed fixtures', async () => {
+  const fixtures = [
+    fixture('H2', 'A2', { eventId: 'weak' }),
+    fixture('H', 'A', { eventId: 'strong' }),
+    fixture('', 'A', { eventId: 'noid' }),
+    fixture('H', 'BAD', { eventId: 'bad' })
+  ];
+  const provider = fakeProvider(fixtures, twoPairs(), { failTeam: 'BAD' });
+  const all = await buildPicks(provider, '2026-12-03', NOW, cfg);
+  assert.equal(all.fixtures, 4);
+  assert.deepEqual(all.ippoAlert.map(p => p.home), ['Team H', 'Team H2']);
+  assert.ok(all.ippoAlert[0].score > all.ippoAlert[1].score);
+  assert.equal(all.unmatched.length, 1);
+  assert.equal(all.skipped.length, 1);
+  assert.equal(all.skipped[0].reason, 'boom');
+  assert.equal(all.stats.analysed, 2);
+
+  const capped = await buildPicks(provider, '2026-12-03', NOW, { ...cfg, maxPerList: 1 });
+  assert.deepEqual(capped.ippoAlert.map(p => p.home), ['Team H']);
+});
+
+/* ------------------------------------------------------------- ESPN parsing */
+
+const espnEvent = (state, date, scores = ['0', '0']) => ({
+  id: '401', date,
+  status: { type: { state, completed: state === 'post' } },
+  competitions: [{
+    competitors: [
+      { id: '363', homeAway: 'home', score: scores[0], team: { id: '363', displayName: 'Chelsea' } },
+      { id: '384', homeAway: 'away', score: scores[1], team: { id: '384', displayName: 'Crystal Palace' } }
+    ]
+  }]
+});
+
+test('parseFixture reads the ESPN scoreboard shape', () => {
+  const f = parseFixture(espnEvent('pre', '2026-12-03T19:30Z'), 'eng.1');
+  assert.equal(f.home.id, '363');
+  assert.equal(f.away.name, 'Crystal Palace');
+  assert.equal(f.state, 'pre');
+  assert.equal(f.kickoff, '2026-12-03T19:30:00.000Z');
+  assert.equal(parseFixture({ id: '1', date: 'nonsense', competitions: [] }, 'eng.1'), null);
+});
+
+test('parseFinishedMatch accepts finished league games only', () => {
+  const object = e => { e.competitions[0].competitors.forEach(c => { c.score = { value: Number(c.score), displayValue: c.score }; }); return e; };
+  const done = parseFinishedMatch(object(espnEvent('post', '2026-05-24T15:00Z', ['2', '1'])), 'eng.1');
+  assert.deepEqual([done.homeId, done.awayId, done.hg, done.ag], ['363', '384', 2, 1]);
+  const stringScores = parseFinishedMatch(espnEvent('post', '2026-05-24T15:00Z', ['0', '3']), 'eng.1');
+  assert.deepEqual([stringScores.hg, stringScores.ag], [0, 3]);
+  assert.equal(parseFinishedMatch(espnEvent('pre', '2026-12-03T19:30Z'), 'eng.1'), null);
+  const cup = espnEvent('post', '2026-05-24T15:00Z', ['1', '0']);
+  cup.league = { slug: 'eng.fa' };
+  assert.equal(parseFinishedMatch(cup, 'eng.1'), null);
+  const noScore = espnEvent('post', '2026-05-24T15:00Z', ['', '']);
+  assert.equal(parseFinishedMatch(noScore, 'eng.1'), null);
+});
+
+function response(status, body) { return { status, ok: status >= 200 && status < 300, json: async () => body }; }
+
+test('getFixtures keeps only upcoming games on the Athens date and reports unavailable leagues', async () => {
+  const board = { events: [
+    espnEvent('pre', '2026-12-03T19:30Z'),
+    { ...espnEvent('pre', '2026-12-02T22:30Z'), id: '402' },   // 00:30 on the 3rd in Athens
+    { ...espnEvent('pre', '2026-12-04T19:30Z'), id: '403' },   // tomorrow
+    { ...espnEvent('in', '2026-12-03T10:00Z'), id: '404' },    // already started
+    { ...espnEvent('post', '2026-12-03T05:00Z'), id: '405' }   // finished
+  ] };
+  const fetchImpl = async url => (url.includes('/eng.1/') ? response(200, board) : response(404, null));
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'trine-'));
+  const provider = createEspnProvider({ dataDir, fetchImpl, nowFn: () => NOW });
+  const r = await provider.getFixtures('2026-12-03');
+  assert.deepEqual(r.fixtures.map(f => f.eventId).sort(), ['401', '402']);
+  assert.deepEqual(r.okLeagues, ['eng.1']);
+  assert.equal(r.failedLeagues.length, LEAGUES.length - 1);
+});
+
+test('getFixtures fails loudly when ESPN answers for no league at all', async () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'trine-'));
+  const provider = createEspnProvider({ dataDir, fetchImpl: async () => response(404, null), nowFn: () => NOW });
+  await assert.rejects(() => provider.getFixtures('2026-12-03'), /ESPN/);
+});
+
+test('getTeamMatches parses a schedule and caches it on disk', async () => {
+  const finished = (id, date, a, b) => {
+    const e = espnEvent('post', date, [String(a), String(b)]);
+    e.id = id; e.league = { slug: 'eng.1' };
+    e.competitions[0].competitors.forEach(c => { c.score = { value: Number(c.score) }; });
+    return e;
+  };
+  let calls = 0;
+  const fetchImpl = async () => { calls += 1; return response(200, { events: [finished('a', '2026-05-01T15:00Z', 2, 1), espnEvent('pre', '2026-12-05T15:00Z')] }); };
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'trine-'));
+  const provider = createEspnProvider({ dataDir, fetchImpl, nowFn: () => NOW });
+  const first = await provider.getTeamMatches('eng.1', '363', 2025);
+  const second = await provider.getTeamMatches('eng.1', '363', 2025);
+  assert.equal(first.length, 1);
+  assert.deepEqual(second, first);
+  assert.equal(calls, 1);
+});
+
+test('a 404 for one season means no data for that season, not a failure', async () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'trine-'));
+  const provider = createEspnProvider({ dataDir, fetchImpl: async () => response(404, null), nowFn: () => NOW });
+  assert.deepEqual(await provider.getTeamMatches('eng.1', '363', 2010), []);
+});
+
+/* ----------------------------------------------------- HTTP + frontend fit */
+
+function request(port, method, urlPath, headers = {}) {
+  return new Promise((resolve, reject) => {
+    const req = require('node:http').request({ host: '127.0.0.1', port, method, path: urlPath, headers }, res => {
+      let body = '';
+      res.on('data', c => { body += c; });
+      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body }));
+    });
+    req.on('error', reject);
+    req.end();
+  });
+}
+const settle = async app => { for (let i = 0; i < 200 && app.state.running; i++) await new Promise(r => setTimeout(r, 10)); };
+
+test('server: /api/picks contract, scheduling window, admin endpoint, static page', async () => {
+  const fixtures = [fixture('H', 'A', { eventId: 'strong' }), fixture('H2', 'A2', { eventId: 'weak' })];
+  const provider = fakeProvider(fixtures, twoPairs());
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'trine-'));
+  const quiet = () => {};
+
+  // before 06:00 in Athens nothing is computed
+  const early = createApp({ provider, dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'trine-')), nowFn: () => Date.parse('2026-12-03T02:00:00Z'), log: quiet, adminToken: '' });
+  const earlyPort = await early.start(0);
+  const pending = JSON.parse((await request(earlyPort, 'GET', '/api/picks')).body);
+  assert.equal(pending.status, 'pending');
+  assert.equal(pending.running, false);
+  await early.stop();
+
+  // after 06:00 the first request starts the job
+  const app = createApp({ provider, dataDir, nowFn: () => NOW, log: quiet, adminToken: 'secret-token' });
+  const port = await app.start(0);
+  await settle(app);
+  const res = await request(port, 'GET', '/api/picks');
+  assert.equal(res.status, 200);
+  assert.match(res.headers['content-type'], /application\/json/);
+  assert.equal(res.headers['cache-control'], 'no-store');
+  const data = JSON.parse(res.body);
+  assert.equal(data.status, 'ready');
+  assert.equal(data.date, '2026-12-03');
+  assert.equal(data.today, '2026-12-03');
+  assert.equal(data.fixtures, 2);
+  assert.ok(Array.isArray(data.ippoAlert) && Array.isArray(data.bookAlert) && Array.isArray(data.unmatched));
+  for (const p of data.ippoAlert) {
+    for (const key of ['home', 'away', 'market', 'league', 'kickoff', 'score', 'levels', 'sample']) assert.ok(key in p, `missing ${key}`);
+    assert.equal(p.levels.length, 3);
+    assert.ok(['h2h', 'threeYears', 'form'].every(k => k in p.sample));
+  }
+  assert.ok(fs.existsSync(path.join(dataDir, 'picks.json')));
+
+  // the real frontend script renders this payload without errors
+  const html = (await request(port, 'GET', '/')).body;
+  assert.match(html, /TRINE/);
+  assert.match((await request(port, 'GET', '/')).headers['content-security-policy'], /default-src 'self'/);
+  const script = html.slice(html.lastIndexOf('<script>') + 8, html.lastIndexOf('</script>'));
+  const els = {};
+  const document = { getElementById: id => (els[id] = els[id] || { innerHTML: '', textContent: '' }) };
+  const sandbox = { document, fetch: async () => ({ json: async () => data }), setTimeout: () => 0, clearTimeout: () => {}, Intl, Date, Math, String };
+  vm.runInNewContext(script, sandbox);
+  await new Promise(r => setTimeout(r, 20));
+  assert.match(els.status.textContent, /2026-12-03 · 2 αγώνες/);
+  assert.match(els.ippo.innerHTML, /Νίκη Team H/);
+  assert.match(els.ippo.innerHTML, /Team H – Team A/);
+  assert.match(els.book.innerHTML, /Καμία πρόταση σήμερα/);
+  assert.equal(els.banner.innerHTML, '');
+
+  // admin endpoint
+  assert.equal((await request(port, 'POST', '/api/run')).status, 403);
+  assert.equal((await request(port, 'POST', '/api/run', { 'x-admin-token': 'wrong-token!' })).status, 403);
+  assert.equal((await request(port, 'POST', '/api/run', { 'x-admin-token': 'secret-token' })).status, 202);
+  await settle(app);
+
+  // routing
+  assert.equal((await request(port, 'GET', '/healthz')).status, 200);
+  assert.equal((await request(port, 'GET', '/server.js')).status, 404);
+  assert.equal((await request(port, 'GET', '/../package.json')).status, 404);
+  assert.equal((await request(port, 'DELETE', '/api/picks')).status, 405);
+  await app.stop();
+
+  // picks survive a restart
+  const restarted = createApp({ provider, dataDir, nowFn: () => NOW, log: quiet, adminToken: '' });
+  assert.equal(restarted.state.picks.date, '2026-12-03');
+});
+
+test('server: a failed run is reported, retried later, and never invents picks', async () => {
+  const provider = { async getFixtures() { throw new Error('ESPN is down'); }, async getTeamMatches() { return []; } };
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'trine-'));
+  const app = createApp({ provider, dataDir, nowFn: () => NOW, log: () => {}, adminToken: '' });
+  const port = await app.start(0);
+  await settle(app);
+  const data = JSON.parse((await request(port, 'GET', '/api/picks')).body);
+  assert.equal(data.status, 'pending');
+  assert.equal(data.lastError, 'ESPN is down');
+  assert.equal(data.ippoAlert, undefined);
+  await app.stop();
+});
