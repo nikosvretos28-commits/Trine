@@ -5,9 +5,12 @@
 const BASE = 'https://api.football-data.org/v4';
 const COMPETITIONS = {
   PL: 'eng.1', BL1: 'ger.1', SA: 'ita.1', PD: 'esp.1', FL1: 'fra.1',
-  DED: 'ned.1', BJL: 'bel.1', PPL: 'por.1', GSL: 'gre.1',
-  ELC: 'eng.2', BSA: 'bra.1'
+  DED: 'ned.1', BJL: 'bel.1', PPL: 'por.1', BSA: 'bra.1'
 };
+const LEAGUES = [
+  'eng.1', 'sco.1', 'ger.1', 'ita.1', 'esp.1', 'fra.1', 'ned.1', 'bel.1', 'por.1', 'tur.1', 'gre.1', 'arg.1', 'aut.1',
+  'bra.1', 'den.1', 'fin.1', 'irl.1', 'jpn.1', 'mex.1', 'nor.1', 'pol.1', 'rou.1', 'rus.1', 'swe.1', 'sui.1', 'usa.1'
+];
 const ATHENS = 'Europe/Athens';
 
 function dateInAthens(value) {
@@ -15,9 +18,13 @@ function dateInAthens(value) {
     timeZone: ATHENS, year: 'numeric', month: '2-digit', day: '2-digit'
   }).format(new Date(value));
 }
-function seasonStart(year, date) {
+function seasonStart(year) {
   // Football-Data's season parameter is the calendar year in which the season starts.
   return Number(year);
+}
+function shiftDate(dateStr, days) {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
 }
 function normalizeFixture(match, leagueCode) {
   const home = match && match.homeTeam, away = match && match.awayTeam;
@@ -36,7 +43,7 @@ function normalizeFinished(match) {
   const home = match && match.homeTeam, away = match && match.awayTeam;
   const score = match && match.score && match.score.fullTime;
   const kickoffMs = Date.parse(match && match.utcDate || '');
-  if (!home || !away || home.id == null || away.id == null ||
+  if (!home || !away || home.id == null || away.id == null || match.status !== 'FINISHED' ||
       !Number.isFinite(kickoffMs) || !score ||
       !Number.isFinite(Number(score.home)) || !Number.isFinite(Number(score.away))) return null;
   return {
@@ -138,10 +145,11 @@ function createFootballDataProvider({
     async getFixtures(dateStr) {
       const [competitions, data] = await Promise.all([
         getCompetitions(),
-        getJson(BASE + '/matches?dateFrom=' + dateStr + '&dateTo=' + dateStr)
+        getJson(BASE + '/matches?dateFrom=' + shiftDate(dateStr, -1) + '&dateTo=' + shiftDate(dateStr, 1))
       ]);
       const codeToLeague = new Map(competitions.map(c => [c.code, COMPETITIONS[c.code]]));
       const okLeagues = [...new Set(competitions.map(c => COMPETITIONS[c.code]))];
+      const failedLeagues = LEAGUES.filter(league => !okLeagues.includes(league));
       const fixtures = [];
       const seen = new Set();
       for (const match of data.matches || []) {
@@ -153,7 +161,7 @@ function createFootballDataProvider({
         fixtures.push(fixture);
       }
       fixtures.sort((a, b) => a.kickoffMs - b.kickoffMs);
-      return { fixtures, okLeagues, failedLeagues: [] };
+      return { fixtures, okLeagues, failedLeagues };
     },
     async getTeamMatches(league, teamId, season) {
       const competition = Object.entries(COMPETITIONS).find(([, value]) => value === league);
@@ -164,4 +172,4 @@ function createFootballDataProvider({
   };
 }
 
-module.exports = { createFootballDataProvider, COMPETITIONS, normalizeFixture, normalizeFinished, dateInAthens };
+module.exports = { createFootballDataProvider, COMPETITIONS, LEAGUES, normalizeFixture, normalizeFinished, dateInAthens, shiftDate };
