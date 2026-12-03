@@ -508,7 +508,7 @@ function createApp(options = {}) {
     if (pathname === '/api/referees' && isRead) {
       if (!refereeProvider) return sendJson(res, 503, { status: 'disabled', message: 'Set REFEREE_PROVIDER=sofascore to enable the optional referee source.' });
       const requestedDate = new URL(req.url, 'http://localhost').searchParams.get('date');
-      const date = /^\\d{4}-\\d{2}-\\d{2}$/.test(requestedDate || '') ? requestedDate : athensParts(nowFn(), cfg.tz).date;
+      const date = /^\d{4}-\d{2}-\d{2}$/.test(requestedDate || '') ? requestedDate : athensParts(nowFn(), cfg.tz).date;
       (async () => {
         const fixtureData = await provider.getFixtures(date);
         const assignments = await refereeProvider.getDailyAssignments(date, fixtureData.fixtures);
