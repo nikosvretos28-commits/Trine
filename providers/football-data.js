@@ -44,7 +44,8 @@ function normalizeFinished(match) {
   const score = match && match.score && match.score.fullTime;
   const kickoffMs = Date.parse(match && match.utcDate || '');
   if (!home || !away || home.id == null || away.id == null || match.status !== 'FINISHED' ||
-      !Number.isFinite(kickoffMs) || !score ||
+      !Number.isFinite(kickoffMs) || !score || score.home == null || score.away == null ||
+      score.home === '' || score.away === '' ||
       !Number.isFinite(Number(score.home)) || !Number.isFinite(Number(score.away))) return null;
   return {
     id: String(match.id), date: kickoffMs,
