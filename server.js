@@ -455,9 +455,7 @@ function createApp(options = {}) {
   const provider = options.provider || (footballDataKey
     ? createFootballDataProvider({ dataDir, nowFn })
     : createEspnProvider({ dataDir, nowFn }));
-  const refereeProvider = options.refereeProvider !== undefined
-    ? options.refereeProvider
-    : (process.env.REFEREE_PROVIDER === 'disabled' ? null : createSofascoreRefereeProvider());
+  const refereeProvider = options.refereeProvider || (process.env.REFEREE_PROVIDER === 'sofascore' ? createSofascoreRefereeProvider() : null);
   const whistleIqProvider = options.whistleIqProvider || (process.env.WHISTLEIQ_RAPIDAPI_KEY ? createWhistleIqProvider() : null);
   const adminToken = options.adminToken !== undefined ? options.adminToken : (process.env.ADMIN_TOKEN || '');
   const indexFile = options.indexFile || path.join(__dirname, 'index.html');
