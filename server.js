@@ -256,7 +256,7 @@ async function loadHistory(provider, league, teamId, nowMs, cfg) {
 /* -------------------------------------------------------------- ESPN data */
 
 const ESPN_BASE = 'https://site.api.espn.com/apis/site/v2/sports/soccer';
-const USER_AGENT = 'Mozilla/5.0 (compatible; Trine/1.1)';
+// Do not override User-Agent: ESPN's CDN has been observed to reject scripted browser agents.
 
 function createLimiter(max) {
   let active = 0;
@@ -276,7 +276,7 @@ async function fetchJson(url, fetchImpl, tries = 3, onResponse) {
   for (let attempt = 0; attempt < tries; attempt++) {
     try {
       const res = await fetchImpl(url, {
-        headers: { accept: 'application/json', 'user-agent': USER_AGENT },
+        headers: { accept: 'application/json' },
         signal: AbortSignal.timeout(15000)
       });
       if (onResponse) onResponse(res.status);
