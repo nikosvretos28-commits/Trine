@@ -232,7 +232,7 @@ async function buildPicks(provider, dateStr, nowMs, cfg) {
     unmatched,
     skipped,
     stats: { analysed: fixtures.length - unmatched.length - skipped.length, insufficientHistory: insufficient },
-    coverage: { ok: okLeagues, failed: failedLeagues },
+    coverage: { provider: provider.name || 'custom', ok: okLeagues, failed: failedLeagues },
     generatedAt: new Date(nowMs).toISOString()
   };
 }
