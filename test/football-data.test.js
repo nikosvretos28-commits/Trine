@@ -118,7 +118,8 @@ test('shifts date boundaries without changing the Athens date contract', () => {
 test('the browser page script remains syntactically valid after adding referee cards', () => {
   const vm = require('node:vm');
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
-  const match = html.match(/<script>([\\s\\S]*?)<\\/script>/);
-  assert.ok(match, 'inline application script exists');
-  assert.doesNotThrow(() => new vm.Script(match[1]));
+  const start = html.indexOf('<script>');
+  const end = html.indexOf('</script>', start);
+  assert.ok(start >= 0 && end > start, 'inline application script exists');
+  assert.doesNotThrow(() => new vm.Script(html.slice(start + 8, end)));
 });
