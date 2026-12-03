@@ -262,6 +262,35 @@ test('getFixtures keeps only upcoming games on the Athens date and reports unava
   assert.equal(r.failedLeagues.length, LEAGUES.length - 1);
 });
 
+test('getFixtures makes one ranged scoreboard request per league and sends a browser-compatible user agent', async () => {
+  const calls = [];
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'trine-'));
+  const provider = createEspnProvider({
+    dataDir,
+    fetchImpl: async (url, options) => {
+      calls.push({ url, options });
+      return response(200, { events: [] });
+    },
+    nowFn: () => NOW
+  });
+  const result = await provider.getFixtures('2026-12-03');
+  assert.equal(calls.length, LEAGUES.length);
+  assert.ok(calls.every(x => /dates=20261202-20261204&limit=500/.test(x.url)));
+  assert.ok(calls.every(x => /Mozilla/.test(x.options.headers['user-agent'])));
+  assert.equal(result.okLeagues.length, LEAGUES.length);
+  assert.deepEqual(result.fixtures, []);
+});
+
+test('getFixtures exposes aggregate HTTP failure reasons when every league is unavailable', async () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'trine-'));
+  const provider = createEspnProvider({
+    dataDir,
+    fetchImpl: async () => response(403, {}),
+    nowFn: () => NOW
+  });
+  await assert.rejects(() => provider.getFixtures('2026-12-03'), /HTTP 403/);
+});
+
 test('getFixtures fails loudly when ESPN answers for no league at all', async () => {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'trine-'));
   const provider = createEspnProvider({ dataDir, fetchImpl: async () => response(404, null), nowFn: () => NOW });
