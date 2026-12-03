@@ -78,3 +78,34 @@ test('keeps the best real partial result if the fallback provider fails', async 
   assert.deepEqual(result.coverage.ok, ['eng.1', 'ita.1']);
   assert.deepEqual(result.coverage.attempts.map(x => x.status), ['partial', 'error']);
 });
+
+test('tries fallback when team-history lookups fail even if fixture leagues responded', async () => {
+  const primary = {
+    name: 'primary',
+    async getFixtures() {
+      return {
+        fixtures: [{
+          eventId: 'p-1', league: 'eng.1', kickoff: '2026-12-04T18:00:00.000Z',
+          kickoffMs: Date.parse('2026-12-04T18:00:00.000Z'), state: 'pre',
+          home: { id: 'h1', name: 'Home' }, away: { id: 'a1', name: 'Away' }
+        }],
+        okLeagues: ['eng.1'],
+        failedLeagues: []
+      };
+    },
+    async getTeamMatches() { throw new Error('history HTTP 403'); }
+  };
+  const fallback = {
+    name: 'fallback',
+    async getFixtures() {
+      return { fixtures: [], okLeagues: ['eng.1', 'ita.1'], failedLeagues: [] };
+    },
+    async getTeamMatches() { return []; }
+  };
+  const result = await buildPicksWithFallback(
+    [primary, fallback], '2026-12-03', Date.parse('2026-12-03T12:00:00Z'), DEFAULTS
+  );
+  assert.equal(result.coverage.provider, 'fallback');
+  assert.equal(result.coverage.attempts[0].skippedFixtures, 1);
+  assert.equal(result.coverage.attempts[0].status, 'partial');
+});
