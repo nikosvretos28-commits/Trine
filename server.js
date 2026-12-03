@@ -256,7 +256,7 @@ async function loadHistory(provider, league, teamId, nowMs, cfg) {
 /* -------------------------------------------------------------- ESPN data */
 
 const ESPN_BASE = 'https://site.api.espn.com/apis/site/v2/sports/soccer';
-const USER_AGENT = 'Trine/1.0';
+const USER_AGENT = 'Mozilla/5.0 (compatible; Trine/1.1)';
 
 function createLimiter(max) {
   let active = 0;
@@ -271,7 +271,7 @@ function createLimiter(max) {
 }
 
 // Returns parsed JSON, null for 400/404 ("no such thing"), and throws after retries for anything else.
-async function fetchJson(url, fetchImpl, tries = 3) {
+async function fetchJson(url, fetchImpl, tries = 3, onResponse) {
   let lastError;
   for (let attempt = 0; attempt < tries; attempt++) {
     try {
@@ -279,6 +279,7 @@ async function fetchJson(url, fetchImpl, tries = 3) {
         headers: { accept: 'application/json', 'user-agent': USER_AGENT },
         signal: AbortSignal.timeout(15000)
       });
+      if (onResponse) onResponse(res.status);
       if (res.status === 400 || res.status === 404) return null;
       if (res.ok) return await res.json();
       lastError = new Error(`HTTP ${res.status} from ${url}`);
@@ -362,15 +363,25 @@ function createEspnProvider({ dataDir, fetchImpl = fetch, leagues = LEAGUES, con
 
   return {
     async getFixtures(dateStr) {
-      const dates = [-1, 0, 1].map(d => shiftDate(dateStr, d));
-      const jobs = [];
-      for (const league of leagues) for (const d of dates) jobs.push({ league, d });
+      // ESPN accepts an inclusive YYYYMMDD-YYYYMMDD range. One request per league
+      // avoids tripling the daily scoreboard traffic and reduces rate-limit failures.
+      const firstDate = shiftDate(dateStr, -1);
+      const lastDate = shiftDate(dateStr, 1);
+      const jobs = leagues.map(league => ({ league, dates: `${firstDate}-${lastDate}` }));
 
       const results = await Promise.all(jobs.map(async job => {
+        let responseStatus = null;
         try {
-          const data = await limited(() => fetchJson(`${ESPN_BASE}/${job.league}/scoreboard?dates=${job.d}`, fetchImpl));
-          return { ...job, data };
-        } catch (err) { return { ...job, error: err }; }
+          const data = await limited(() => fetchJson(
+            `${ESPN_BASE}/${job.league}/scoreboard?dates=${job.dates}&limit=500`,
+            fetchImpl,
+            3,
+            status => { responseStatus = status; }
+          ));
+          return { ...job, data, responseStatus };
+        } catch (err) {
+          return { ...job, data: null, responseStatus, error: err };
+        }
       }));
 
       const okLeagues = new Set();
@@ -385,13 +396,24 @@ function createEspnProvider({ dataDir, fetchImpl = fetch, leagues = LEAGUES, con
           const key = `${fixture.league}:${fixture.eventId}`;
           if (seen.has(key)) continue;
           seen.add(key);
+          // Keep the original pre-match-only rule and Athens calendar-day boundary.
           if (fixture.state !== 'pre') continue;
           if (athensParts(fixture.kickoffMs, tz).date !== dateStr) continue;
           fixtures.push(fixture);
         }
       }
       const failedLeagues = leagues.filter(l => !okLeagues.has(l));
-      if (!okLeagues.size) throw new Error('Δεν απάντησε καμία διοργάνωση από το ESPN.');
+      if (!okLeagues.size) {
+        const counts = new Map();
+        for (const r of results) {
+          const reason = r.responseStatus == null
+            ? (r.error ? String(r.error.message || r.error).slice(0, 120) : 'no response')
+            : `HTTP ${r.responseStatus}`;
+          counts.set(reason, (counts.get(reason) || 0) + 1);
+        }
+        const summary = [...counts].map(([reason, count]) => `${reason} ×${count}`).join('; ');
+        throw new Error(`ESPN: καμία διοργάνωση δεν επέστρεψε scoreboard (${summary || 'άγνωστο σφάλμα'}).`);
+      }
       fixtures.sort((a, b) => a.kickoffMs - b.kickoffMs);
       return { fixtures, okLeagues: [...okLeagues], failedLeagues };
     },
