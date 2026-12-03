@@ -363,6 +363,7 @@ test('server: /api/picks contract, scheduling window, admin endpoint, static pag
   assert.equal(data.date, '2026-12-03');
   assert.equal(data.today, '2026-12-03');
   assert.equal(data.fixtures, 2);
+  assert.deepEqual(data.matches.map(m => [m.home, m.away]), [['Team H', 'Team A'], ['Team H2', 'Team A2']]);
   assert.ok(Array.isArray(data.ippoAlert) && Array.isArray(data.bookAlert) && Array.isArray(data.unmatched));
   for (const p of data.ippoAlert) {
     for (const key of ['home', 'away', 'market', 'league', 'kickoff', 'score', 'levels', 'sample']) assert.ok(key in p, `missing ${key}`);
@@ -382,6 +383,8 @@ test('server: /api/picks contract, scheduling window, admin endpoint, static pag
   vm.runInNewContext(script, sandbox);
   await new Promise(r => setTimeout(r, 20));
   assert.match(els.status.textContent, /2026-12-03 · 2 αγώνες/);
+  assert.match(els.matches.innerHTML, /Team H – Team A/);
+  assert.match(els.matches.innerHTML, /Team H2 – Team A2/);
   assert.match(els.ippo.innerHTML, /Νίκη Team H/);
   assert.match(els.ippo.innerHTML, /Team H – Team A/);
   assert.match(els.book.innerHTML, /Καμία πρόταση σήμερα/);
