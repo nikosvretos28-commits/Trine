@@ -54,6 +54,11 @@ h2 .note { font-weight: 500; }
 .lv b { color: var(--fg); font-weight: 500; }
 .lv i { display: block; height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--accent) var(--w), var(--line) var(--w)); }
 .empty, .banner { padding: 18px; color: var(--muted); background: var(--surface); border: 1px dashed var(--line); border-radius: 14px; }
+.ref-list { display: flex; flex-direction: column; gap: 10px; }
+.ref-card { padding: 14px 18px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; }
+.ref-card b { display: block; }
+.ref-meta { color: var(--muted); font-size: .84rem; }
+.ref-stats { margin: 8px 0 0; padding-left: 18px; color: var(--muted); font-size: .84rem; }
 .banner.err { color: var(--bad); border-style: solid; }
 details { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px 18px; }
 details summary { cursor: pointer; font-weight: 600; }
@@ -89,6 +94,7 @@ details ul { margin: 10px 0 0; padding-left: 18px; color: var(--muted); }
     <h2>Book alert <span class="note">ισοπαλίες, έως 7</span></h2>
     <div id="book"></div>
   </section>
+  <section><h2>Διαιτητές <span class="note">διορισμοί και διαθέσιμα στατιστικά</span></h2><div id="referees"><div class="empty">Φόρτωση στοιχείων διαιτητών…</div></div></section>
   <div id="extra"></div>
   <p class="note">Τεκμηριωμένες επιλογές, όχι εγγυημένες. Οι αποδόσεις περιέχουν ήδη μεγάλο μέρος αυτών των δεδομένων. Το ιστορικό μεταξύ δύο ομάδων προέρχεται μόνο από αγώνες πρωταθλήματος.</p>
 </div>
@@ -120,6 +126,51 @@ details ul { margin: 10px 0 0; padding-left: 18px; color: var(--muted); }
         }).join("") + "</div></li>";
     }).join("") + "</ul>";
   }
+  function renderReferees(data) {
+    var root = document.getElementById("referees");
+    if (data.status === "disabled") {
+      root.innerHTML = '<div class="empty">Η πηγή διαιτητών είναι απενεργοποιημένη.</div>';
+      return;
+    }
+    var rows = data.assignments || [];
+    if (!rows.length) {
+      root.innerHTML = '<div class="empty">Δεν βρέθηκαν διαθέσιμοι διορισμοί διαιτητών για τους αγώνες αυτής της ημέρας.</div>';
+      return;
+    }
+    root.innerHTML = '<div class="ref-list">' + rows.map(function (item) {
+      var referee = item.referee;
+      var heading = esc(item.home || "?") + " – " + esc(item.away || "?");
+      if (!referee) {
+        var reason = item.status === "ambiguous_match" ? "Αμφίβολη αντιστοίχιση αγώνα" :
+          item.status === "appointment_unavailable" ? "Δεν έχει δημοσιευτεί διορισμός" : "Δεν βρέθηκε διορισμός";
+        return '<article class="ref-card"><b>' + heading + '</b><span class="ref-meta">' + reason + '</span></article>';
+      }
+      var stats = data.refereeStats && data.refereeStats[referee.id];
+      var competitions = stats && stats.competitions || [];
+      var detail = competitions.map(function (row) {
+        var values = [];
+        if (row.appearances != null) values.push("Αγώνες " + row.appearances);
+        if (row.yellowCards != null) values.push("Κίτρινες " + row.yellowCards);
+        if (row.redCards != null) values.push("Κόκκινες " + row.redCards);
+        if (row.yellowRedCards != null) values.push("Δεύτερες κίτρινες " + row.yellowRedCards);
+        if (row.penalties != null) values.push("Πέναλτι " + row.penalties);
+        return values.length ? '<li>' + esc(row.tournament || "Διοργάνωση") + ': ' + esc(values.join(" · ")) + '</li>' : "";
+      }).join("");
+      return '<article class="ref-card"><b>' + heading + '</b><span>' + esc(referee.name) + '</span>' +
+        '<span class="ref-meta">' + esc(referee.country || "Χώρα μη διαθέσιμη") + ' · Sofascore</span>' +
+        (detail ? '<ul class="ref-stats">' + detail + '</ul>' :
+          '<div class="ref-meta">Ο διορισμός βρέθηκε· δεν υπάρχουν διαθέσιμα στατιστικά καριέρας από την πηγή.</div>') +
+        '</article>';
+    }).join("") + '</div>';
+  }
+  function loadReferees(date) {
+    fetch("/api/referees?date=" + encodeURIComponent(date), { cache: "no-store" })
+      .then(function (r) { return r.json().then(function (data) { if (!r.ok) throw new Error(data.error || data.message || "HTTP " + r.status); return data; }); })
+      .then(renderReferees)
+      .catch(function () {
+        document.getElementById("referees").innerHTML = '<div class="empty">Τα στοιχεία διαιτητών δεν είναι διαθέσιμα αυτή τη στιγμή. Δεν συμπληρώνω κενά δεδομένα.</div>';
+      });
+  }
   var timer;
   function render(d) {
     var st = document.getElementById("status"), banner = document.getElementById("banner");
@@ -136,6 +187,7 @@ details ul { margin: 10px 0 0; padding-left: 18px; color: var(--muted); }
       banner.innerHTML = stale ? '<div class="banner">Οι προτάσεις που βλέπεις είναι της ' + esc(d.date) + '. Οι σημερινές θα εμφανιστούν μετά τις 06:00.</div>' : "";
       document.getElementById("ippo").innerHTML = list(d.ippoAlert || [], false);
       document.getElementById("book").innerHTML = list(d.bookAlert || [], true);
+      loadReferees(d.date || d.today);
       var extra = "";
       if ((d.unmatched || []).length) extra += "<details><summary>Αγώνες που δεν αναλύθηκαν (" + d.unmatched.length + ")</summary><ul>" +
         d.unmatched.map(function (u) { return "<li>" + esc(u.home) + " – " + esc(u.away) + " (δεν ταίριαξαν τα ονόματα των ομάδων)</li>"; }).join("") + "</ul></details>";
