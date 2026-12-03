@@ -190,6 +190,31 @@ function evaluateFixture(fixture, homeHistory, awayHistory, nowMs, cfg) {
 
 const bySignal = (a, b) => b.score - a.score || String(a.kickoff).localeCompare(String(b.kickoff));
 
+// Keep fixtures and histories on the same provider: IDs from different providers are not interchangeable.
+async function withProviderFallback(providers, operation, onFallback = () => {}) {
+  const candidates = providers.filter(Boolean);
+  if (!candidates.length) throw new Error('No match-data provider is configured');
+  let lastError;
+  for (let index = 0; index < candidates.length; index++) {
+    const provider = candidates[index];
+    try {
+      return await operation(provider);
+    } catch (error) {
+      lastError = error;
+      if (index + 1 < candidates.length) onFallback(provider, candidates[index + 1], error);
+    }
+  }
+  throw lastError;
+}
+
+async function getFixturesWithFallback(providers, dateStr, onFallback) {
+  return withProviderFallback(providers, provider => provider.getFixtures(dateStr), onFallback);
+}
+
+async function buildPicksWithFallback(providers, dateStr, nowMs, cfg, onFallback) {
+  return withProviderFallback(providers, provider => buildPicks(provider, dateStr, nowMs, cfg), onFallback);
+}
+
 async function buildPicks(provider, dateStr, nowMs, cfg) {
   const { fixtures, okLeagues, failedLeagues } = await provider.getFixtures(dateStr);
   const unmatched = [];
@@ -452,9 +477,16 @@ function createApp(options = {}) {
   const nowFn = options.nowFn || Date.now;
   const dataDir = options.dataDir || process.env.DATA_DIR || path.join(__dirname, 'data');
   const footballDataKey = process.env.FOOTBALL_DATA_TOKEN || process.env.FOOTBALL_DATA_API_KEY || process.env.FOOTBALL_DATA_KEY || '';
-  const provider = options.provider || (footballDataKey
+  const primaryProvider = options.provider || (footballDataKey
     ? createFootballDataProvider({ dataDir, nowFn })
     : createEspnProvider({ dataDir, nowFn }));
+  // Fail over as a complete provider run. Never combine fixture IDs from one provider
+  // with history IDs from another provider.
+  const fallbackProvider = options.fallbackProvider || (options.provider ? null : (footballDataKey
+    ? createEspnProvider({ dataDir, nowFn })
+    : null));
+  const providers = options.providers || [primaryProvider, fallbackProvider].filter(Boolean);
+  const provider = primaryProvider;
   const refereeProvider = options.refereeProvider || (process.env.REFEREE_PROVIDER === 'sofascore' ? createSofascoreRefereeProvider() : null);
   const whistleIqProvider = options.whistleIqProvider || (process.env.WHISTLEIQ_RAPIDAPI_KEY ? createWhistleIqProvider() : null);
   const adminToken = options.adminToken !== undefined ? options.adminToken : (process.env.ADMIN_TOKEN || '');
@@ -474,7 +506,9 @@ function createApp(options = {}) {
     const dateStr = athensParts(startedAt, cfg.tz).date;
     log(`building picks for ${dateStr}`);
     try {
-      const picks = await buildPicks(provider, dateStr, startedAt, cfg);
+      const picks = await buildPicksWithFallback(providers, dateStr, startedAt, cfg, (failed, next, error) => {
+        log(`provider fallback: ${failed.name || 'primary'} failed; trying ${next.name || 'fallback'}: ${error.message || error}`);
+      });
       state.picks = picks;
       state.lastError = null;
       try {
@@ -538,7 +572,9 @@ function createApp(options = {}) {
       const requestedDate = new URL(req.url, 'http://localhost').searchParams.get('date');
       const date = /^\d{4}-\d{2}-\d{2}$/.test(requestedDate || '') ? requestedDate : athensParts(nowFn(), cfg.tz).date;
       (async () => {
-        const fixtureData = await provider.getFixtures(date);
+        const fixtureData = await getFixturesWithFallback(providers, date, (failed, next, error) => {
+          log(`referee fixture fallback: ${failed.name || 'primary'} failed; trying ${next.name || 'fallback'}: ${error.message || error}`);
+        });
         const assignments = await refereeProvider.getDailyAssignments(date, fixtureData.fixtures);
         const ids = [...new Set(assignments.filter(x => x.referee).map(x => x.referee.id))];
         const stats = await Promise.all(ids.map(async id => {
@@ -610,6 +646,6 @@ if (require.main === module) {
 }
 
 module.exports = {
-  createApp, createEspnProvider, createFootballDataProvider, buildPicks, evaluateFixture, parseFixture, parseFinishedMatch,
+  createApp, createEspnProvider, createFootballDataProvider, buildPicks, buildPicksWithFallback, withProviderFallback, evaluateFixture, parseFixture, parseFinishedMatch,
   rates, combine, resultFor, athensParts, shiftDate, DEFAULTS, LEAGUES
 };
