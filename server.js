@@ -19,6 +19,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { createSofascoreRefereeProvider } = require('./providers/sofascore-referee');
 
 /* ------------------------------------------------------------------ config */
 
@@ -427,6 +428,7 @@ function createApp(options = {}) {
   const nowFn = options.nowFn || Date.now;
   const dataDir = options.dataDir || process.env.DATA_DIR || path.join(__dirname, 'data');
   const provider = options.provider || createEspnProvider({ dataDir, nowFn });
+  const refereeProvider = options.refereeProvider || (process.env.REFEREE_PROVIDER === 'sofascore' ? createSofascoreRefereeProvider() : null);
   const adminToken = options.adminToken !== undefined ? options.adminToken : (process.env.ADMIN_TOKEN || '');
   const indexFile = options.indexFile || path.join(__dirname, 'index.html');
   const picksFile = path.join(dataDir, 'picks.json');
@@ -503,6 +505,22 @@ function createApp(options = {}) {
     const isRead = req.method === 'GET' || req.method === 'HEAD';
 
     if (pathname === '/api/picks' && isRead) { ensureFresh(); return sendJson(res, 200, payload()); }
+    if (pathname === '/api/referees' && isRead) {
+      if (!refereeProvider) return sendJson(res, 503, { status: 'disabled', message: 'Set REFEREE_PROVIDER=sofascore to enable the optional referee source.' });
+      const requestedDate = new URL(req.url, 'http://localhost').searchParams.get('date');
+      const date = /^\d{4}-\d{2}-\d{2}$/.test(requestedDate || '') ? requestedDate : athensParts(nowFn(), cfg.tz).date;
+      (async () => {
+        const fixtureData = await provider.getFixtures(date);
+        const assignments = await refereeProvider.getDailyAssignments(date, fixtureData.fixtures);
+        const ids = [...new Set(assignments.filter(x => x.referee).map(x => x.referee.id))];
+        const stats = await Promise.all(ids.map(async id => {
+          try { return [id, await refereeProvider.getRefereeStats(id)]; }
+          catch (err) { return [id, { unavailable: true, error: String(err.message || err) }]; }
+        }));
+        return { date, source: 'Sofascore (unofficial public web API)', assignments, refereeStats: Object.fromEntries(stats) };
+      })().then(data => sendJson(res, 200, data)).catch(err => sendJson(res, 502, { status: 'provider_error', source: 'Sofascore', error: String(err.message || err) }));
+      return;
+    }
     if (pathname === '/healthz' && isRead) return sendText(res, 200, 'ok');
     if ((pathname === '/' || pathname === '/index.html') && isRead) {
       try { return sendText(res, 200, fs.readFileSync(indexFile, 'utf8'), 'text/html; charset=utf-8'); }
@@ -514,7 +532,7 @@ function createApp(options = {}) {
       runNow();
       return sendJson(res, 202, { started: true });
     }
-    if (['/api/picks', '/healthz', '/', '/index.html', '/api/run'].includes(pathname)) return sendText(res, 405, 'Method not allowed');
+    if (['/api/picks', '/api/referees', '/healthz', '/', '/index.html', '/api/run'].includes(pathname)) return sendText(res, 405, 'Method not allowed');
     return sendText(res, 404, 'Not found');
   });
 
