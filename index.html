@@ -87,6 +87,10 @@ details ul { margin: 10px 0 0; padding-left: 18px; color: var(--muted); }
   </div>
   <div id="banner"></div>
   <section>
+    <h2>Αγώνες ημέρας <span class="note">όλοι οι πραγματικοί αγώνες που επέστρεψε η πηγή</span></h2>
+    <div id="matches"></div>
+  </section>
+  <section>
     <h2>Ιππο alert <span class="note">μία πρόταση ανά παιχνίδι, έως 7</span></h2>
     <div id="ippo"></div>
   </section>
@@ -112,6 +116,13 @@ details ul { margin: 10px 0 0; padding-left: 18px; color: var(--muted); }
   function time(iso) {
     if (!iso) return "";
     try { return new Intl.DateTimeFormat("el-GR", { timeZone: "Europe/Athens", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(iso)); } catch (e) { return ""; }
+  }
+  function renderMatches(items) {
+    if (!items.length) return '<div class="empty">Η πηγή δεδομένων δεν επέστρεψε αγώνες για τις σημερινές διοργανώσεις.</div>';
+    return '<ul class="list">' + items.map(function (x) {
+      var t = time(x.kickoff);
+      return '<li class="sg"><div class="who"><b>' + esc(x.home) + ' – ' + esc(x.away) + '</b><span class="s">' + esc(LG[x.league] || x.league) + (t ? ' · ' + t : '') + '</span></div></li>';
+    }).join('') + '</ul>';
   }
   function list(items, isDraw) {
     if (!items.length) return '<div class="empty">Καμία πρόταση σήμερα. Κανένας αγώνας δεν συμφωνεί και στα τρία επίπεδα, και δεν συμπληρώνω με το ζόρι.</div>';
@@ -179,12 +190,13 @@ details ul { margin: 10px 0 0; padding-left: 18px; color: var(--muted); }
       st.textContent = d.running ? "Υπολογίζω…" : "Σε αναμονή";
       banner.innerHTML = '<div class="banner' + (d.lastError ? " err" : "") + '">' +
         (d.lastError ? "Η τελευταία εκτέλεση απέτυχε: " + esc(d.lastError) + " Θα ξαναδοκιμάσει μόνη της." : "Οι προτάσεις της ημέρας υπολογίζονται από τις 06:00 ώρα Ελλάδας. Η σελίδα ανανεώνεται μόνη της.") + "</div>";
-      document.getElementById("ippo").innerHTML = ""; document.getElementById("book").innerHTML = "";
+      document.getElementById("matches").innerHTML = ""; document.getElementById("ippo").innerHTML = ""; document.getElementById("book").innerHTML = "";
       wait = 15000;
     } else {
       var stale = d.date !== d.today;
       st.textContent = d.date + " · " + d.fixtures + " αγώνες Α' εθνικών";
       banner.innerHTML = stale ? '<div class="banner">Οι προτάσεις που βλέπεις είναι της ' + esc(d.date) + '. Οι σημερινές θα εμφανιστούν μετά τις 06:00.</div>' : "";
+      document.getElementById("matches").innerHTML = renderMatches(d.matches || []);
       document.getElementById("ippo").innerHTML = list(d.ippoAlert || [], false);
       document.getElementById("book").innerHTML = list(d.bookAlert || [], true);
       loadReferees(d.date || d.today);
