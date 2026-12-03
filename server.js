@@ -9,7 +9,7 @@
  *   - Book alert: draws, only when all three levels show a high draw rate
  * The three levels are: league head-to-head history, the last 3 years, and the last 7 matches.
  *
- * Every number comes from real ESPN results. Nothing is estimated or filled in: a match with
+ * Match data comes from the configured provider. Nothing is estimated or filled in: a match with
  * too little history is simply not proposed.
  *
  * No npm dependencies. Needs Node >= 18.
@@ -21,6 +21,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { createSofascoreRefereeProvider } = require('./providers/sofascore-referee');
 const { createWhistleIqProvider } = require('./providers/whistleiq');
+const { createFootballDataProvider } = require('./providers/football-data');
 
 /* ------------------------------------------------------------------ config */
 
@@ -450,7 +451,10 @@ function createApp(options = {}) {
   const cfg = options.cfg || loadConfig();
   const nowFn = options.nowFn || Date.now;
   const dataDir = options.dataDir || process.env.DATA_DIR || path.join(__dirname, 'data');
-  const provider = options.provider || createEspnProvider({ dataDir, nowFn });
+  const footballDataKey = process.env.FOOTBALL_DATA_TOKEN || process.env.FOOTBALL_DATA_API_KEY || process.env.FOOTBALL_DATA_KEY || '';
+  const provider = options.provider || (footballDataKey
+    ? createFootballDataProvider({ dataDir, nowFn })
+    : createEspnProvider({ dataDir, nowFn }));
   const refereeProvider = options.refereeProvider || (process.env.REFEREE_PROVIDER === 'sofascore' ? createSofascoreRefereeProvider() : null);
   const whistleIqProvider = options.whistleIqProvider || (process.env.WHISTLEIQ_RAPIDAPI_KEY ? createWhistleIqProvider() : null);
   const adminToken = options.adminToken !== undefined ? options.adminToken : (process.env.ADMIN_TOKEN || '');
@@ -606,6 +610,6 @@ if (require.main === module) {
 }
 
 module.exports = {
-  createApp, createEspnProvider, buildPicks, evaluateFixture, parseFixture, parseFinishedMatch,
+  createApp, createEspnProvider, createFootballDataProvider, buildPicks, evaluateFixture, parseFixture, parseFinishedMatch,
   rates, combine, resultFor, athensParts, shiftDate, DEFAULTS, LEAGUES
 };
