@@ -310,6 +310,12 @@ async function buildPicks(provider, dateStr, nowMs, cfg) {
   return {
     date: dateStr,
     fixtures: fixtures.length,
+    matches: fixtures.map(fixture => ({
+      home: fixture.home.name || '?',
+      away: fixture.away.name || '?',
+      league: fixture.league,
+      kickoff: fixture.kickoff
+    })),
     ippoAlert: ippoAll.sort(bySignal).slice(0, cfg.maxPerList),
     bookAlert: bookAll.sort(bySignal).slice(0, cfg.maxPerList),
     unmatched,
