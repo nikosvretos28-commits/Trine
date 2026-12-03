@@ -55,7 +55,7 @@ function createWhistleIqProvider({
       error.code = 'WHISTLEIQ_NOT_CONFIGURED';
       throw error;
     }
-    if (!/^\\d+$/.test(String(officialId))) throw new Error('WhistleIQ officialId must be numeric');
+    if (!/^\d+$/.test(String(officialId))) throw new Error('WhistleIQ officialId must be numeric');
     if (!['ALLTIME', 'CURRENT_SEASON', 'LAST_3_SEASONS'].includes(timeInterval)) {
       throw new Error('Unsupported WhistleIQ timeInterval');
     }
