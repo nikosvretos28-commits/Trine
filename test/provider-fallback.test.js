@@ -32,7 +32,7 @@ test('runs the full picks calculation on one provider only', async () => {
   assert.deepEqual(calls, ['primary', 'fallback-fixtures']);
 });
 
-test('tries the fallback on partial coverage and selects the provider with more real leagues', async () => {
+test('uses both providers on partial coverage and reports the union of their real leagues', async () => {
   const calls = [];
   const primary = {
     name: 'primary',
@@ -53,8 +53,9 @@ test('tries the fallback on partial coverage and selects the provider with more 
   const result = await buildPicksWithFallback(
     [primary, fallback], '2026-12-03', Date.parse('2026-12-03T12:00:00Z'), DEFAULTS
   );
-  assert.equal(result.coverage.provider, 'fallback');
+  assert.equal(result.coverage.provider, 'primary+fallback');
   assert.deepEqual(result.coverage.ok, ['eng.1', 'ita.1']);
+  assert.deepEqual(result.coverage.failed, ['gre.1']);
   assert.deepEqual(calls, ['primary-fixtures', 'fallback-fixtures']);
   assert.deepEqual(result.coverage.attempts.map(x => x.status), ['partial', 'partial']);
 });
@@ -79,7 +80,8 @@ test('keeps the best real partial result if the fallback provider fails', async 
   assert.deepEqual(result.coverage.attempts.map(x => x.status), ['partial', 'error']);
 });
 
-test('tries fallback when team-history lookups fail even if fixture leagues responded', async () => {
+test('a fixture whose history fails on its own provider is skipped, never completed with the other provider\'s IDs', async () => {
+  const historyCalls = [];
   const primary = {
     name: 'primary',
     async getFixtures() {
@@ -100,12 +102,16 @@ test('tries fallback when team-history lookups fail even if fixture leagues resp
     async getFixtures() {
       return { fixtures: [], okLeagues: ['eng.1', 'ita.1'], failedLeagues: [] };
     },
-    async getTeamMatches() { return []; }
+    async getTeamMatches(league, teamId) { historyCalls.push(teamId); return []; }
   };
   const result = await buildPicksWithFallback(
     [primary, fallback], '2026-12-03', Date.parse('2026-12-03T12:00:00Z'), DEFAULTS
   );
-  assert.equal(result.coverage.provider, 'fallback');
+  assert.equal(result.coverage.provider, 'primary+fallback');
+  assert.equal(result.fixtures, 1);
+  assert.equal(result.skipped.length, 1);
+  assert.equal(result.skipped[0].provider, 'primary');
+  assert.deepEqual(historyCalls, [], 'the fallback must never be asked about the primary provider\'s team IDs');
   assert.equal(result.coverage.attempts[0].skippedFixtures, 1);
   assert.equal(result.coverage.attempts[0].status, 'partial');
 });
