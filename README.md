@@ -57,3 +57,15 @@ Supported intervals are `ALLTIME`, `CURRENT_SEASON`, and `LAST_3_SEASONS`.
 The endpoint returns career statistics grouped by competition and preserves absent fields as `null`.
 WhistleIQ IDs are provider-specific: do not pass a Sofascore referee ID unless an identity match has been independently verified.
 This adapter does not change picks, thresholds, or alert behavior. Synthetic tests use a fake key and fake HTTP responses only.
+
+## Πάροχοι δεδομένων και συνένωση
+
+Το Trine καλεί **και τους δύο** παρόχους σε κάθε υπολογισμό: Football-Data.org (όταν υπάρχει `FOOTBALL_DATA_TOKEN`) και ESPN. Οι πραγματικοί αγώνες τους ενώνονται, δεν επιλέγεται ο ένας.
+
+- Κάθε αγώνας κρατά την ετικέτα του παρόχου του (`source`). Το ιστορικό των ομάδων του φορτώνεται **μόνο** από αυτόν τον πάροχο, γιατί τα team IDs του ενός δεν σημαίνουν τίποτα στον άλλον.
+- Αν ο ίδιος αγώνας υπάρχει και στους δύο (ίδια διοργάνωση, ώρα έναρξης μέσα σε 2 ώρες και ίδιες ομάδες με παραλλαγές γραφής, π.χ. «Manchester United FC» και «Manchester United»), εμφανίζεται μία φορά. Ο πρώτος πάροχος είναι ο κύριος. Αν το ιστορικό του δεν επαρκεί, ο ίδιος αγώνας αξιολογείται με τα δικά του δεδομένα από τον δεύτερο (`alsoIn` στο `/api/picks`).
+- Αν δύο εγγραφές μοιάζουν αλλά τα ονόματα δεν ταιριάζουν, **δεν** συγχωνεύονται με μαντεψιά. Μένουν ξεχωριστές και καταγράφονται στο `coverage.merge.possibleDuplicates`.
+- Αν ένας πάροχος αποτύχει, οι αγώνες του άλλου διατηρούνται. Το `coverage.providers` δείχνει ανά πάροχο `ok` ή `error`, με τον λόγο.
+- Η λογική των τριών επιπέδων και τα όρια των προτάσεων δεν επηρεάζονται. Η συνένωση αλλάζει μόνο ποιοι αγώνες φτάνουν στην αξιολόγηση.
+
+Το δωρεάν Football-Data.org καλύπτει 12 διοργανώσεις. Από τις 26 του Trine ταιριάζουν οι 8 (eng.1, ger.1, ita.1, esp.1, fra.1, ned.1, por.1, bra.1). Οι υπόλοιπες βασίζονται στο ESPN. Το `coverage.failed` δείχνει ποιες διοργανώσεις δεν απάντησε κανένας πάροχος.

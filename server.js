@@ -211,66 +211,205 @@ async function getFixturesWithFallback(providers, dateStr, onFallback) {
   return withProviderFallback(providers, provider => provider.getFixtures(dateStr), onFallback);
 }
 
-async function buildPicksWithFallback(providers, dateStr, nowMs, cfg, onFallback = () => {}) {
-  const candidates = providers.filter(Boolean);
+/* -------------------------------------------------- multi-provider merging
+ *
+ * Every provider contributes its own real fixtures. A fixture is tagged with the provider that
+ * supplied it, and its team histories are loaded ONLY from that provider: team IDs of one provider
+ * mean nothing to another, so IDs and histories are never mixed.
+ *
+ * The same real match can come from two providers. Those are merged into one entry (the first
+ * provider in priority order is the primary; the others are kept as alternates). Nothing is invented:
+ * an alternate is only a second real record of the same match.
+ */
+
+const SAME_MATCH_WINDOW_MS = 2 * 60 * 60 * 1000;
+const TEAM_STOP_TOKENS = new Set(['fc', 'cf', 'sc', 'afc', 'club', 'the', 'de']);
+const MAX_POSSIBLE_DUPLICATES = 20;
+
+function teamTokens(name) {
+  return String(name || '')
+    .normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .toLowerCase().replace(/&/g, ' and ')
+    .replace(/[^a-z0-9]+/g, ' ').trim().split(' ')
+    .filter(token => token && !TEAM_STOP_TOKENS.has(token));
+}
+
+// Equal, or one is a prefix of the other (inter / internazionale). Short tokens must be equal.
+function tokensMatch(a, b) {
+  if (a === b) return true;
+  return Math.min(a.length, b.length) >= 4 && (a.startsWith(b) || b.startsWith(a));
+}
+
+// Same club under two provider spellings: every word of the shorter name must be found in the longer one.
+// "Manchester City" and "Manchester United" differ, "Wolverhampton Wanderers FC" and "Wolverhampton Wanderers" do not.
+function sameTeam(left, right) {
+  const a = teamTokens(left);
+  const b = teamTokens(right);
+  if (!a.length || !b.length) return false;
+  const [small, large] = a.length <= b.length ? [a, b] : [b, a];
+  return small.every(token => large.some(other => tokensMatch(token, other)));
+}
+
+const providerName = (provider, index) => (provider && provider.name) || `provider-${index + 1}`;
+
+// sources: [{ name, fixtures }] in priority order. Returns the merged entries and what was merged or flagged.
+function mergeFixtureLists(sources) {
+  const entries = [];
+  const possibleDuplicates = [];
+  let merged = 0;
+  let sameProviderDropped = 0;
+
+  sources.forEach((source, sourceIndex) => {
+    for (const fixture of source.fixtures || []) {
+      const tagged = { ...fixture, provider: source.name };
+      if (sourceIndex === 0) { entries.push({ fixture: tagged, alternates: [] }); continue; }
+
+      const near = entries.filter(entry => entry.fixture.league === tagged.league &&
+        Math.abs(entry.fixture.kickoffMs - tagged.kickoffMs) <= SAME_MATCH_WINDOW_MS);
+      const same = near.filter(entry =>
+        sameTeam(entry.fixture.home.name, tagged.home.name) && sameTeam(entry.fixture.away.name, tagged.away.name));
+      const open = same.filter(entry => ![entry.fixture, ...entry.alternates].some(f => f.provider === source.name));
+
+      if (open.length === 1) { open[0].alternates.push(tagged); merged += 1; continue; }
+      if (same.length && !open.length) { sameProviderDropped += 1; continue; } // this provider already listed it
+
+      entries.push({ fixture: tagged, alternates: [] });
+      const reason = open.length > 1 ? 'ambiguous_match' : null;
+      if (reason && possibleDuplicates.length < MAX_POSSIBLE_DUPLICATES) {
+        possibleDuplicates.push({ league: tagged.league, kickoff: tagged.kickoff, reason, home: tagged.home.name, away: tagged.away.name, provider: source.name });
+      }
+      if (!reason) {
+        for (const entry of near) {
+          const homeSame = sameTeam(entry.fixture.home.name, tagged.home.name);
+          const awaySame = sameTeam(entry.fixture.away.name, tagged.away.name);
+          const swapped = sameTeam(entry.fixture.home.name, tagged.away.name) && sameTeam(entry.fixture.away.name, tagged.home.name);
+          if ((homeSame || awaySame || swapped) && possibleDuplicates.length < MAX_POSSIBLE_DUPLICATES) {
+            possibleDuplicates.push({
+              league: tagged.league, kickoff: tagged.kickoff,
+              reason: swapped ? 'home_away_swapped' : 'one_team_name_differs',
+              a: `${entry.fixture.home.name} – ${entry.fixture.away.name} (${entry.fixture.provider})`,
+              b: `${tagged.home.name} – ${tagged.away.name} (${tagged.provider})`
+            });
+          }
+        }
+      }
+    }
+  });
+
+  entries.sort((x, y) => x.fixture.kickoffMs - y.fixture.kickoffMs || String(x.fixture.league).localeCompare(String(y.fixture.league)));
+  return { entries, possibleDuplicates, merged, sameProviderDropped };
+}
+
+// Collects real fixtures from every provider, merges duplicates, and evaluates each match with the
+// history of the provider that supplied it. The decision rules are evaluateFixture's, unchanged.
+async function buildPicksWithFallback(providers, dateStr, nowMs, cfg, onProviderError = () => {}) {
+  const candidates = providers.filter(Boolean).map((provider, index) => ({ provider, name: providerName(provider, index) }));
   if (!candidates.length) throw new Error('No match-data provider is configured');
 
-  let best = null;
-  let bestCoverage = -1;
-  let lastError;
-  const attempts = [];
+  const settled = await Promise.all(candidates.map(async candidate => {
+    try { return { ...candidate, data: await candidate.provider.getFixtures(dateStr) }; }
+    catch (error) { onProviderError(candidate.provider, error); return { ...candidate, error }; }
+  }));
 
-  for (let index = 0; index < candidates.length; index++) {
-    const provider = candidates[index];
-    try {
-      // A provider's fixtures and all team histories are always calculated together.
-      const result = await buildPicks(provider, dateStr, nowMs, cfg);
-      const okCount = Array.isArray(result.coverage && result.coverage.ok) ? result.coverage.ok.length : 0;
-      const failedCount = Array.isArray(result.coverage && result.coverage.failed) ? result.coverage.failed.length : 0;
-      const skippedCount = Array.isArray(result.skipped) ? result.skipped.length : 0;
-      const analysedCount = Number(result.stats && result.stats.analysed) || 0;
-      const complete = failedCount === 0 && skippedCount === 0;
-      // Compare league coverage first, then fewer history failures, then more analysed fixtures.
-      const quality = okCount * 1000000 - skippedCount * 1000 + analysedCount;
-      attempts.push({
-        provider: provider.name || 'custom',
-        status: complete ? 'complete' : 'partial',
-        okLeagues: okCount,
-        failedLeagues: failedCount,
-        skippedFixtures: skippedCount
-      });
+  const available = settled.filter(s => s.data);
+  if (!available.length) {
+    if (settled.length === 1) throw settled[0].error; // a single provider: report its own error unchanged
+    const reasons = settled.map(s => `${s.name}: ${String(s.error && s.error.message || s.error)}`).join('; ');
+    throw new Error(`All match-data providers failed (${reasons})`);
+  }
 
-      if (!best || quality > bestCoverage) {
-        best = result;
-        bestCoverage = quality;
+  const { entries, possibleDuplicates, merged, sameProviderDropped } =
+    mergeFixtureLists(available.map(s => ({ name: s.name, fixtures: s.data.fixtures })));
+  const providerByName = new Map(available.map(s => [s.name, s.provider]));
+
+  const unmatched = [];
+  const skipped = [];
+  const ippoAll = [];
+  const bookAll = [];
+  let insufficient = 0;
+
+  const histories = new Map();
+  const history = (name, league, teamId) => {
+    const key = `${name}|${league}|${teamId}`;
+    if (!histories.has(key)) histories.set(key, loadHistory(providerByName.get(name), league, teamId, nowMs, cfg));
+    return histories.get(key);
+  };
+
+  await Promise.all(entries.map(async entry => {
+    const options = [entry.fixture, ...entry.alternates];
+    const reasons = [];
+    let hadIds = false;
+    let insufficientSeen = false;
+    for (const fixture of options) {
+      if (!fixture.home.id || !fixture.away.id) { reasons.push(`${fixture.provider}: missing team id`); continue; }
+      hadIds = true;
+      try {
+        const [homeHistory, awayHistory] = await Promise.all([
+          history(fixture.provider, fixture.league, fixture.home.id),
+          history(fixture.provider, fixture.league, fixture.away.id)
+        ]);
+        const result = evaluateFixture(fixture, homeHistory, awayHistory, nowMs, cfg);
+        if (result.reason === 'ok') {
+          if (result.ippo) ippoAll.push(result.ippo);
+          if (result.book) bookAll.push(result.book);
+          return;
+        }
+        insufficientSeen = true;
+        reasons.push(`${fixture.provider}: ${result.reason}`);
+      } catch (error) {
+        reasons.push(`${fixture.provider}: ${String(error && error.message || error)}`);
       }
-
-      if (complete) {
-        result.coverage.attempts = attempts;
-        return result;
-      }
-
-      if (index + 1 < candidates.length) {
-        onFallback(provider, candidates[index + 1],
-          new Error(`Partial coverage: ${okCount} leagues available, ${failedCount} unavailable, ${skippedCount} fixtures skipped during history lookup`));
-      }
-    } catch (error) {
-      lastError = error;
-      attempts.push({
-        provider: provider.name || 'custom',
-        status: 'error',
-        error: String(error && error.message || error)
-      });
-      if (index + 1 < candidates.length) onFallback(provider, candidates[index + 1], error);
     }
-  }
+    if (!hadIds) unmatched.push({ home: entry.fixture.home.name || '?', away: entry.fixture.away.name || '?' });
+    else if (insufficientSeen) insufficient += 1;
+    else skipped.push({ home: entry.fixture.home.name, away: entry.fixture.away.name, reason: reasons.join('; '), provider: entry.fixture.provider });
+  }));
 
-  // Keep the best real, internally consistent provider result if every alternative is worse or fails.
-  if (best) {
-    best.coverage.attempts = attempts;
-    return best;
-  }
-  throw lastError || new Error('All match-data providers failed');
+  const okLeagues = [...new Set(available.flatMap(s => s.data.okLeagues || []))];
+  const allLeagues = [...new Set(available.flatMap(s => [...(s.data.okLeagues || []), ...(s.data.failedLeagues || [])]))];
+  const failedLeagues = allLeagues.filter(league => !okLeagues.includes(league));
+  const countFor = (name, list) => list.filter(item => item.provider === name).length;
+
+  const providerStatus = settled.map(s => s.data
+    ? {
+      name: s.name, status: 'ok',
+      okLeagues: s.data.okLeagues || [], failedLeagues: s.data.failedLeagues || [],
+      fixtures: (s.data.fixtures || []).length
+    }
+    : { name: s.name, status: 'error', error: String(s.error && s.error.message || s.error) });
+
+  return {
+    date: dateStr,
+    fixtures: entries.length,
+    matches: entries.map(entry => ({
+      home: entry.fixture.home.name || '?',
+      away: entry.fixture.away.name || '?',
+      league: entry.fixture.league,
+      kickoff: entry.fixture.kickoff,
+      source: entry.fixture.provider,
+      alsoIn: entry.alternates.map(f => f.provider)
+    })),
+    ippoAlert: ippoAll.sort(bySignal).slice(0, cfg.maxPerList),
+    bookAlert: bookAll.sort(bySignal).slice(0, cfg.maxPerList),
+    unmatched,
+    skipped,
+    stats: { analysed: entries.length - unmatched.length - skipped.length, insufficientHistory: insufficient },
+    coverage: {
+      provider: available.map(s => s.name).join('+'),
+      ok: okLeagues,
+      failed: failedLeagues,
+      providers: providerStatus,
+      attempts: providerStatus.map(p => p.status === 'error'
+        ? { provider: p.name, status: 'error', error: p.error }
+        : {
+          provider: p.name,
+          status: p.failedLeagues.length === 0 && countFor(p.name, skipped) === 0 ? 'complete' : 'partial',
+          okLeagues: p.okLeagues.length, failedLeagues: p.failedLeagues.length, skippedFixtures: countFor(p.name, skipped)
+        }),
+      merge: { duplicatesMerged: merged, sameProviderDuplicatesDropped: sameProviderDropped, possibleDuplicates }
+    },
+    generatedAt: new Date(nowMs).toISOString()
+  };
 }
 
 async function buildPicks(provider, dateStr, nowMs, cfg) {
@@ -570,8 +709,8 @@ function createApp(options = {}) {
     const dateStr = athensParts(startedAt, cfg.tz).date;
     log(`building picks for ${dateStr}`);
     try {
-      const picks = await buildPicksWithFallback(providers, dateStr, startedAt, cfg, (failed, next, error) => {
-        log(`provider fallback: ${failed.name || 'primary'} failed; trying ${next.name || 'fallback'}: ${error.message || error}`);
+      const picks = await buildPicksWithFallback(providers, dateStr, startedAt, cfg, (failed, error) => {
+        log(`provider ${failed.name || 'unnamed'} failed, continuing with the others: ${error.message || error}`);
       });
       state.picks = picks;
       state.lastError = null;
@@ -582,6 +721,10 @@ function createApp(options = {}) {
       } catch (err) { log('could not save picks.json:', err.message); }
       log(`done: ${picks.fixtures} fixtures, ${picks.ippoAlert.length} ippo, ${picks.bookAlert.length} book, ` +
         `${picks.stats.insufficientHistory} without enough history, ${picks.skipped.length} skipped, ${picks.coverage.failed.length} leagues unavailable`);
+      log('providers: ' + picks.coverage.providers.map(p => p.status === 'ok'
+        ? `${p.name}=${p.fixtures} fixtures/${p.okLeagues.length} leagues`
+        : `${p.name}=FAILED (${p.error})`).join(', ') +
+        ` | merged duplicates: ${picks.coverage.merge.duplicatesMerged}, possible duplicates: ${picks.coverage.merge.possibleDuplicates.length}`);
     } catch (err) {
       state.lastError = String(err && err.message || err);
       log('run failed:', state.lastError);
@@ -711,5 +854,6 @@ if (require.main === module) {
 
 module.exports = {
   createApp, createEspnProvider, createFootballDataProvider, buildPicks, buildPicksWithFallback, withProviderFallback, evaluateFixture, parseFixture, parseFinishedMatch,
+  mergeFixtureLists, sameTeam, teamTokens,
   rates, combine, resultFor, athensParts, shiftDate, DEFAULTS, LEAGUES
 };
