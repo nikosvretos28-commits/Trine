@@ -104,7 +104,7 @@ details ul { margin: 10px 0 0; padding-left: 18px; color: var(--muted); }
   </div>
   <div class="hero">
     <h1>Τρία επίπεδα.<br><em>Μία συμφωνία.</em></h1>
-    <p>Προτείνω μόνο όταν το πλήρες ιστορικό, η τρέχουσα σεζόν και η φόρμα των 7 αγώνων δείχνουν στην ίδια κατεύθυνση. Οι προτάσεις υπολογίζονται μόνες τους κάθε πρωί, μόνο για Α' εθνικές.</p>
+    <p>Προτείνω μόνο όταν το πλήρες ιστορικό, η τρέχουσα σεζόν και η φόρμα των 7 αγώνων δείχνουν στην ίδια κατεύθυνση. Οι προτάσεις υπολογίζονται μόνες τους κάθε πρωί, για Α' εθνικές και ευρωπαϊκές διοργανώσεις.</p>
   </div>
   <div id="banner"></div>
   <section>
@@ -131,7 +131,7 @@ details ul { margin: 10px 0 0; padding-left: 18px; color: var(--muted); }
     "ned.1": "Ολλανδία", "bel.1": "Βέλγιο", "por.1": "Πορτογαλία", "tur.1": "Τουρκία", "gre.1": "Ελλάδα", "arg.1": "Αργεντινή",
     "aut.1": "Αυστρία", "bra.1": "Βραζιλία", "den.1": "Δανία", "fin.1": "Φινλανδία", "irl.1": "Ιρλανδία", "jpn.1": "Ιαπωνία",
     "mex.1": "Μεξικό", "nor.1": "Νορβηγία", "pol.1": "Πολωνία", "rou.1": "Ρουμανία", "rus.1": "Ρωσία", "swe.1": "Σουηδία",
-    "sui.1": "Ελβετία", "usa.1": "ΗΠΑ" };
+    "sui.1": "Ελβετία", "usa.1": "ΗΠΑ", "uefa.champions": "Champions League", "uefa.europa": "Europa League", "uefa.europa.conf": "Conference League" };
   var LEVELS = ["Ιστορικό", "Σεζόν", "Φόρμα"];
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
   function pct(p) { return Math.round(p * 100) + "%"; }
@@ -245,7 +245,7 @@ details ul { margin: 10px 0 0; padding-left: 18px; color: var(--muted); }
       wait = 15000;
     } else {
       var stale = d.date !== d.today;
-      st.textContent = d.date + " · " + d.fixtures + " αγώνες Α' εθνικών";
+      st.textContent = d.date + " · " + d.fixtures + " αγώνες";
       banner.innerHTML = stale ? '<div class="banner">Οι προτάσεις που βλέπεις είναι της ' + esc(d.date) + '. Οι σημερινές θα εμφανιστούν μετά τις 06:00.</div>' : "";
       document.getElementById("matches").innerHTML = renderMatches(d.matches || []);
       document.getElementById("ippo").innerHTML = list(d.ippoAlert || [], false);

@@ -37,8 +37,11 @@ function numEnv(name, fallback) {
 
 const LEAGUES = [
   'eng.1', 'sco.1', 'ger.1', 'ita.1', 'esp.1', 'fra.1', 'ned.1', 'bel.1', 'por.1', 'tur.1', 'gre.1', 'arg.1', 'aut.1',
-  'bra.1', 'den.1', 'fin.1', 'irl.1', 'jpn.1', 'mex.1', 'nor.1', 'pol.1', 'rou.1', 'rus.1', 'swe.1', 'sui.1', 'usa.1'
+  'bra.1', 'den.1', 'fin.1', 'irl.1', 'jpn.1', 'mex.1', 'nor.1', 'pol.1', 'rou.1', 'rus.1', 'swe.1', 'sui.1', 'usa.1',
+  'uefa.champions', 'uefa.europa', 'uefa.europa.conf'
 ];
+// European club competitions: a club plays few games in them, so its history is the competition PLUS its domestic league.
+const EUROPEAN = new Set(['uefa.champions', 'uefa.europa', 'uefa.europa.conf']);
 
 const DEFAULTS = {
   tz: 'Europe/Athens',
@@ -48,6 +51,7 @@ const DEFAULTS = {
   historySeasons: 8,                // seasons of head-to-head history fetched per team
   formGames: 7,
   minH2h: 4,                        // minimum past league meetings between the two teams
+  minH2hEurope: 2,                  // European ties: clubs from different countries rarely met more often
   minSeason: 6,                     // minimum home games (home team) and away games (away team) this season
   winMin: 0.5,                      // Ippo: picked side must reach this share at every level
   drawMin: 0.34                     // Book: draw share required at every level
@@ -58,6 +62,7 @@ function loadConfig() {
     ...DEFAULTS,
     historySeasons: numEnv('HISTORY_SEASONS', DEFAULTS.historySeasons),
     minH2h: numEnv('MIN_H2H', DEFAULTS.minH2h),
+    minH2hEurope: numEnv('MIN_H2H_EUROPE', DEFAULTS.minH2hEurope),
     minSeason: numEnv('MIN_SEASON_GAMES', DEFAULTS.minSeason),
     winMin: numEnv('WIN_MIN', DEFAULTS.winMin),
     drawMin: numEnv('DRAW_MIN', DEFAULTS.drawMin),
@@ -121,11 +126,11 @@ function ownRates(level, idx) {
 }
 
 // Level 1: league meetings between exactly these two teams, any venue, oriented to today's home team.
-function levelHistory(homeId, awayId, homeHistory, cfg) {
+function levelHistory(homeId, awayId, homeHistory, cfg, minMeetings = cfg.minH2h) {
   const meetings = homeHistory.filter(m =>
     (m.homeId === homeId && m.awayId === awayId) || (m.homeId === awayId && m.awayId === homeId));
   const r = rates(meetings.map(m => resultFor(m, homeId)));
-  if (!r || r.n < cfg.minH2h) return null;
+  if (!r || r.n < minMeetings) return null;
   return { p: [r.W, r.D, r.L], n: r.n };
 }
 
@@ -173,7 +178,7 @@ function evaluateFixture(fixture, homeHistory, awayHistory, nowMs, cfg) {
   const homeId = fixture.home.id;
   const awayId = fixture.away.id;
   const levels = [
-    levelHistory(homeId, awayId, homeHistory, cfg),
+    levelHistory(homeId, awayId, homeHistory, cfg, EUROPEAN.has(fixture.league) ? cfg.minH2hEurope : cfg.minH2h),
     levelSeason(homeId, awayId, homeHistory, awayHistory, nowMs, cfg),
     levelForm(homeId, awayId, homeHistory, awayHistory, nowMs, cfg)
   ];
@@ -531,6 +536,7 @@ async function buildReports(matches, nowMs, csvLoader, log = () => {}) {
 /* -------------------------------------------------------------- ESPN data */
 
 const ESPN_BASE = 'https://site.api.espn.com/apis/site/v2/sports/soccer';
+const ESPN_ALT_BASE = 'https://site.web.api.espn.com/apis/site/v2/sports/soccer'; // second host, tried when the first answers 403
 // Do not override User-Agent: ESPN's CDN has been observed to reject scripted browser agents.
 
 function createLimiter(max) {
@@ -622,6 +628,17 @@ function createEspnProvider({ dataDir, fetchImpl = fetch, leagues = LEAGUES, con
   const limited = createLimiter(concurrency);
   const cacheDir = path.join(dataDir, 'cache');
 
+  // ESPN sometimes answers 403 to one host from a data-centre address; the second host often does not.
+  async function espnJson(pathAndQuery, onResponse) {
+    let first = null;
+    try {
+      return await fetchJson(ESPN_BASE + pathAndQuery, fetchImpl, 3, status => { first = status; if (onResponse) onResponse(status); });
+    } catch (err) {
+      if (first !== 403) throw err;
+      return await fetchJson(ESPN_ALT_BASE + pathAndQuery, fetchImpl, 2, onResponse);
+    }
+  }
+
   const readCache = (file, ttlMs) => {
     try {
       const stat = fs.statSync(file);
@@ -647,12 +664,7 @@ function createEspnProvider({ dataDir, fetchImpl = fetch, leagues = LEAGUES, con
       const results = await Promise.all(jobs.map(async job => {
         let responseStatus = null;
         try {
-          const data = await limited(() => fetchJson(
-            `${ESPN_BASE}/${job.league}/scoreboard?dates=${job.dates}&limit=500`,
-            fetchImpl,
-            3,
-            status => { responseStatus = status; }
-          ));
+          const data = await limited(() => espnJson(`/${job.league}/scoreboard?dates=${job.dates}&limit=500`, status => { responseStatus = status; }));
           return { ...job, data, responseStatus };
         } catch (err) {
           return { ...job, data: null, responseStatus, error: err };
@@ -696,18 +708,37 @@ function createEspnProvider({ dataDir, fetchImpl = fetch, leagues = LEAGUES, con
     async getTeamMatches(league, teamId, season) {
       const currentYear = athensParts(nowFn(), tz).year;
       const ttl = season <= currentYear - 2 ? 30 * 86400000 : 12 * 3600000;
-      const file = path.join(cacheDir, `${safeName(league)}_${safeName(teamId)}_${safeName(season)}.json`);
-      const cached = readCache(file, ttl);
-      if (cached) return cached;
-
-      const data = await limited(() => fetchJson(`${ESPN_BASE}/${league}/teams/${teamId}/schedule?season=${season}`, fetchImpl));
-      const matches = [];
-      for (const event of (data && data.events) || []) {
-        const match = parseFinishedMatch(event, league);
-        if (match) matches.push(match);
-      }
-      writeCache(file, matches);
-      return matches;
+      const schedule = async code => {
+        const file = path.join(cacheDir, `${safeName(code)}_${safeName(teamId)}_${safeName(season)}.json`);
+        const cached = readCache(file, ttl);
+        if (cached) return cached;
+        const data = await limited(() => espnJson(`/${code}/teams/${teamId}/schedule?season=${season}`));
+        const matches = [];
+        for (const event of (data && data.events) || []) {
+          const match = parseFinishedMatch(event, code);
+          if (match) matches.push(match);
+        }
+        writeCache(file, matches);
+        return matches;
+      };
+      const own = await schedule(league);
+      if (!EUROPEAN.has(league)) return own;
+      // European club: add the matches of its domestic league, found through the team record.
+      let domestic = null;
+      try {
+        const teamFile = path.join(cacheDir, `team_${safeName(teamId)}.json`);
+        let info = readCache(teamFile, 30 * 86400000);
+        if (!info) {
+          const data = await limited(() => espnJson(`/${league}/teams/${teamId}`));
+          const slug = data && data.team && data.team.defaultLeague && data.team.defaultLeague.slug;
+          info = { domestic: slug || null };
+          writeCache(teamFile, info);
+        }
+        domestic = info.domestic;
+      } catch (_) { /* without the domestic league only the European games count */ }
+      if (!domestic || EUROPEAN.has(domestic) || !/^[a-z]{3}\.\d$/.test(domestic)) return own;
+      const home = await schedule(domestic).catch(() => []);
+      return [...own, ...home];
     }
   };
 }
@@ -906,5 +937,5 @@ if (require.main === module) {
 module.exports = {
   createApp, createEspnProvider, createFootballDataProvider, buildPicks, buildPicksWithFallback, withProviderFallback, evaluateFixture, parseFixture, parseFinishedMatch,
   mergeFixtureLists, sameTeam, teamTokens,
-  rates, combine, resultFor, athensParts, shiftDate, DEFAULTS, LEAGUES, buildReports, seasonStartMs, drawStreak
+  rates, combine, resultFor, athensParts, shiftDate, DEFAULTS, LEAGUES, EUROPEAN, buildReports, seasonStartMs, drawStreak
 };
