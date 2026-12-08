@@ -90,7 +90,7 @@ function agreeingHistories() {
   return { home, away };
 }
 
-test('Ippo pick when history, 3 years and form all point to the home win', () => {
+test('Ippo pick when history, season and form all point to the home win', () => {
   const { home, away } = agreeingHistories();
   const r = evaluateFixture(fixture(), home, away, NOW, cfg);
   assert.equal(r.reason, 'ok');
@@ -100,7 +100,7 @@ test('Ippo pick when history, 3 years and form all point to the home win', () =>
   assert.deepEqual(r.ippo.levels.slice(0, 2), [0.8, 0.75]);
   assert.ok(Math.abs(r.ippo.levels[2] - 6 / 7) < 1e-3);
   assert.ok(Math.abs(r.ippo.score - 0.8024) < 1e-4);
-  assert.deepEqual(r.ippo.sample, { h2h: 5, threeYears: 16, form: 7 });
+  assert.deepEqual(r.ippo.sample, { h2h: 5, season: 16, form: 7 });
   assert.equal(r.book, null);
 });
 
@@ -368,7 +368,7 @@ test('server: /api/picks contract, scheduling window, admin endpoint, static pag
   for (const p of data.ippoAlert) {
     for (const key of ['home', 'away', 'market', 'league', 'kickoff', 'score', 'levels', 'sample']) assert.ok(key in p, `missing ${key}`);
     assert.equal(p.levels.length, 3);
-    assert.ok(['h2h', 'threeYears', 'form'].every(k => k in p.sample));
+    assert.ok(['h2h', 'season', 'form'].every(k => k in p.sample));
   }
   assert.ok(fs.existsSync(path.join(dataDir, 'picks.json')));
 
@@ -419,4 +419,26 @@ test('server: a failed run is reported, retried later, and never invents picks',
   assert.equal(data.lastError, 'ESPN is down');
   assert.equal(data.ippoAlert, undefined);
   await app.stop();
+});
+
+test('draw streak is counted from the newest match and only reported from 2 upwards', () => {
+  const { drawStreak, seasonStartMs } = require('../server.js');
+  const mk = (date, h, a) => ({ id: String(date), date, homeId: 'T', awayId: 'X', hg: h, ag: a });
+  const hist = [mk(300, 1, 1), mk(200, 0, 0), mk(100, 2, 1)]; // newest first
+  assert.equal(drawStreak(hist, 'T', 1000), 2);
+  assert.equal(drawStreak([mk(300, 2, 0), ...hist], 'T', 1000), 0);
+  assert.equal(seasonStartMs(Date.UTC(2026, 11, 8)), Date.UTC(2026, 6, 1));
+  assert.equal(seasonStartMs(Date.UTC(2027, 2, 8)), Date.UTC(2026, 6, 1));
+});
+
+test('buildReports returns season team stats for main leagues and never throws on a bad loader', async () => {
+  const { buildReports } = require('../server.js');
+  const now = Date.UTC(2026, 11, 8);
+  const rows = [];
+  for (let i = 0; i < 8; i++) rows.push([Date.UTC(2026, 7, 10 + i * 7), 'Everton', 'Fulham', 2, 1]);
+  const out = await buildReports([{ league: 'eng.1', home: 'Everton', away: 'Fulham', kickoff: 'k' }, { league: 'bra.1', home: 'A', away: 'B' }], now, async () => rows);
+  assert.equal(out.length, 1);
+  assert.equal(out[0].homeStats.games, 8);
+  const bad = await buildReports([{ league: 'eng.1', home: 'Everton', away: 'Fulham' }], now, async () => { throw new Error('x'); });
+  assert.deepEqual(bad, []);
 });
