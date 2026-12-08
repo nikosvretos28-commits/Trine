@@ -482,3 +482,21 @@ test('ESPN scoreboard: when the date range answers 400, one request per day is u
   assert.equal(out.fixtures.length, 1);
   assert.equal(out.fixtures[0].home.name, 'A');
 });
+
+test('European tie: missing head-to-head does not block a pick; it is not counted in the score', () => {
+  const { evaluateFixture, DEFAULTS } = require('../server.js');
+  const now = Date.UTC(2026, 11, 8);
+  const hist = (id, other, venue) => Array.from({ length: 12 }, (_, i) => ({
+    id: `${id}${i}`, date: Date.UTC(2026, 7, 10 + i * 7),
+    homeId: venue === 'home' ? id : other, awayId: venue === 'home' ? other : id,
+    hg: 3, ag: 0
+  }));
+  const home = hist('H', 'x', 'home').reverse(), away = hist('A', 'y', 'away').reverse(); // newest first; A loses every game
+  const fx = league => ({ league, kickoff: 'k', home: { id: 'H', name: 'H' }, away: { id: 'A', name: 'A' } });
+  const eu = evaluateFixture(fx('uefa.champions'), home, away, now, DEFAULTS);
+  assert.ok(eu.ippo, 'pick given without head-to-head');
+  assert.equal(eu.ippo.levels[0], null);
+  assert.equal(eu.ippo.sample.h2h, 0);
+  const dom = evaluateFixture(fx('eng.1'), home, away, now, DEFAULTS);
+  assert.equal(dom.ippo, null, 'domestic leagues still need head-to-head');
+});

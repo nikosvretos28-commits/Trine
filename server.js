@@ -51,7 +51,7 @@ const DEFAULTS = {
   historySeasons: 8,                // seasons of head-to-head history fetched per team
   formGames: 7,
   minH2h: 4,                        // minimum past league meetings between the two teams
-  minH2hEurope: 2,                  // European ties: clubs from different countries rarely met more often
+  minH2hEurope: 2,                  // (unused: in European ties head-to-head never blocks a pick)
   minSeason: 6,                     // minimum home games (home team) and away games (away team) this season
   winMin: 0.5,                      // Ippo: picked side must reach this share at every level
   drawMin: 0.34                     // Book: draw share required at every level
@@ -177,28 +177,33 @@ function drawStreak(history, teamId, nowMs) {
 function evaluateFixture(fixture, homeHistory, awayHistory, nowMs, cfg) {
   const homeId = fixture.home.id;
   const awayId = fixture.away.id;
+  // European ties: head-to-head is secondary. It is shown when any meeting exists, but never blocks a pick
+  // and does not count towards the score. The season and form levels decide.
+  const euro = EUROPEAN.has(fixture.league);
   const levels = [
-    levelHistory(homeId, awayId, homeHistory, cfg, EUROPEAN.has(fixture.league) ? cfg.minH2hEurope : cfg.minH2h),
+    levelHistory(homeId, awayId, homeHistory, cfg, euro ? 1 : cfg.minH2h),
     levelSeason(homeId, awayId, homeHistory, awayHistory, nowMs, cfg),
     levelForm(homeId, awayId, homeHistory, awayHistory, nowMs, cfg)
   ];
-  if (levels.some(l => !l)) return { ippo: null, book: null, reason: 'insufficient_history' };
+  const gating = euro ? levels.slice(1) : levels;
+  if (gating.some(l => !l)) return { ippo: null, book: null, reason: 'insufficient_history' };
 
   const streaks = { home: drawStreak(homeHistory, homeId, nowMs), away: drawStreak(awayHistory, awayId, nowMs) };
   const notes = [];
   if (streaks.home >= 2) notes.push(`${fixture.home.name}: ${streaks.home} ισοπαλίες στη σειρά`);
   if (streaks.away >= 2) notes.push(`${fixture.away.name}: ${streaks.away} ισοπαλίες στη σειρά`);
   const streakFields = notes.length ? { drawStreak: streaks, streakNote: notes.join(' · ') } : {};
-  const sample = { h2h: levels[0].n, season: levels[1].n, form: levels[2].n };
+  const sample = { h2h: levels[0] ? levels[0].n : 0, season: levels[1].n, form: levels[2].n };
   const make = (idx, market) => {
-    const probs = levels.map(l => round4(l.p[idx]));
+    const probs = levels.map(l => (l ? round4(l.p[idx]) : null));
+    const counted = (euro ? probs.slice(1) : probs);
     return {
       home: fixture.home.name,
       away: fixture.away.name,
       market,
       league: fixture.league,
       kickoff: fixture.kickoff,
-      score: round4(probs.reduce((a, b) => a + b, 0) / probs.length),
+      score: round4(counted.reduce((a, b) => a + b, 0) / counted.length),
       levels: probs,
       sample,
       ...streakFields
@@ -208,12 +213,12 @@ function evaluateFixture(fixture, homeHistory, awayHistory, nowMs, cfg) {
   let ippo = null;
   for (const [idx, team] of [[0, fixture.home.name], [2, fixture.away.name]]) {
     const other = idx === 0 ? 2 : 0;
-    const agrees = levels.every(l =>
+    const agrees = gating.every(l =>
       l.p[idx] >= cfg.winMin && l.p[idx] > l.p[1] && l.p[idx] > l.p[other] &&
       ownRates(l, idx).every(share => share >= cfg.winMin));
     if (agrees) ippo = make(idx, `Νίκη ${team}`);
   }
-  const drawAgrees = levels.every(l => l.p[1] >= cfg.drawMin && ownRates(l, 1).every(share => share >= cfg.drawMin));
+  const drawAgrees = gating.every(l => l.p[1] >= cfg.drawMin && ownRates(l, 1).every(share => share >= cfg.drawMin));
   const book = drawAgrees ? make(1, 'Ισοπαλία') : null;
   return { ippo, book, reason: 'ok' };
 }

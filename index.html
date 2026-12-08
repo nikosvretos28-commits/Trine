@@ -156,7 +156,7 @@ details ul { margin: 10px 0 0; padding-left: 18px; color: var(--muted); }
         (x.streakNote ? '<div class="note" style="grid-column:1/-1;color:var(--accent);font-weight:700">Προσοχή: ' + esc(x.streakNote) + "</div>" : "") +
         '<div class="lvls">' + x.levels.map(function (p, i) {
           var n = x.sample ? [x.sample.h2h, x.sample.season, x.sample.form][i] : "";
-          return '<div class="lv"><div><span>' + LEVELS[i] + (n ? " (" + n + ")" : "") + '</span><b class="num">' + pct(p) + '</b></div><i style="--w:' + Math.round(p * (isDraw ? 200 : 100)) + '%"></i></div>';
+          return '<div class="lv"><div><span>' + LEVELS[i] + (n ? " (" + n + ")" : "") + '</span><b class="num">' + (p == null ? "—" : pct(p)) + '</b></div><i style="--w:' + (p == null ? 0 : Math.round(p * (isDraw ? 200 : 100))) + '%"></i></div>';
         }).join("") + "</div></li>";
     }).join("") + "</ul>";
   }
