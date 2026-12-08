@@ -500,3 +500,19 @@ test('European tie: missing head-to-head does not block a pick; it is not counte
   const dom = evaluateFixture(fx('eng.1'), home, away, now, DEFAULTS);
   assert.equal(dom.ippo, null, 'domestic leagues still need head-to-head');
 });
+
+test('near-miss: one gating level short is reported separately and is not a pick', () => {
+  const { evaluateFixture, DEFAULTS } = require('../server.js');
+  const now = Date.UTC(2026, 11, 8);
+  const mk = (id, venue, hg, ag, n, start) => Array.from({ length: n }, (_, i) => ({
+    id: `${id}${start}${i}`, date: Date.UTC(2026, 7, 1 + start + i),
+    homeId: venue === 'home' ? id : 'o', awayId: venue === 'home' ? 'o' : id, hg, ag
+  }));
+  // season: home team wins all home games, away team loses all away games; form (last 7): both draw
+  const homeHist = [...mk('H', 'home', 2, 0, 10, 0), ...mk('H', 'home', 1, 1, 7, 20)].reverse();
+  const awayHist = [...mk('A', 'away', 2, 0, 10, 0), ...mk('A', 'away', 1, 1, 7, 20)].reverse();
+  const fx = { league: 'uefa.champions', kickoff: 'k', home: { id: 'H', name: 'H' }, away: { id: 'A', name: 'A' } };
+  const r = evaluateFixture(fx, homeHist, awayHist, now, DEFAULTS);
+  assert.equal(r.ippo, null);
+  assert.ok(r.near && r.near.passed >= 1 && r.near.passed < r.near.of + 1);
+});

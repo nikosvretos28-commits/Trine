@@ -119,6 +119,7 @@ details ul { margin: 10px 0 0; padding-left: 18px; color: var(--muted); }
     <h2>Book alert <span class="note">ισοπαλίες, έως 7</span></h2>
     <div id="book"></div>
   </section>
+  <section><h2>Σχεδόν πρόταση <span class="note">δεν είναι προτάσεις: λείπει ένα επίπεδο</span></h2><div id="near"></div></section>
   <section><h2>Προ-αγωνιστικό δελτίο <span class="note">κύρια πρωταθλήματα: στατιστικά ομάδων</span></h2><div id="reports"></div></section>
   <section><h2>Διαιτητές <span class="note">διορισμοί και διαθέσιμα στατιστικά</span></h2><div id="referees"><div class="empty">Φόρτωση στοιχείων διαιτητών…</div></div></section>
   <div id="extra"></div>
@@ -188,6 +189,17 @@ details ul { margin: 10px 0 0; padding-left: 18px; color: var(--muted); }
         "</div></details>";
     }).join("");
   }
+  function nearList(items) {
+    if (!items.length) return '<div class="empty">Κανένας αγώνας δεν έφτασε κοντά σε πρόταση.</div>';
+    return '<ul class="list">' + items.map(function (x) {
+      var t = time(x.kickoff);
+      var lv = x.levels.map(function (p, i) { return LEVELS[i] + " " + (p == null ? "—" : pct(p)); }).join(" · ");
+      return '<li class="sg"><svg class="gl" viewBox="6 4 52 50" aria-hidden="true"><use href="#tri"/></svg>' +
+        '<div class="who"><b>' + esc(x.home) + " – " + esc(x.away) + '</b><span class="m">' + esc(x.market) + '</span> <span class="s">· ' + esc(LG[x.league] || x.league) + (t ? " · " + t : "") + "</span></div>" +
+        '<div class="score num">' + x.passed + "/" + x.of + "<small> επίπεδα</small></div>" +
+        '<div class="note" style="grid-column:1/-1">' + esc(lv) + "</div></li>";
+    }).join("") + "</ul>";
+  }
   function renderReferees(data) {
     var root = document.getElementById("referees");
     if (data.status === "disabled") {
@@ -251,6 +263,7 @@ details ul { margin: 10px 0 0; padding-left: 18px; color: var(--muted); }
       document.getElementById("ippo").innerHTML = list(d.ippoAlert || [], false);
       document.getElementById("book").innerHTML = list(d.bookAlert || [], true);
       document.getElementById("reports").innerHTML = reports(d.reports);
+      document.getElementById("near").innerHTML = nearList(d.nearMisses || []);
       loadReferees(d.date || d.today);
       var extra = "";
       if ((d.unmatched || []).length) extra += "<details><summary>Αγώνες που δεν αναλύθηκαν (" + d.unmatched.length + ")</summary><ul>" +
