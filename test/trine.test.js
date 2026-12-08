@@ -442,3 +442,27 @@ test('buildReports returns season team stats for main leagues and never throws o
   const bad = await buildReports([{ league: 'eng.1', home: 'Everton', away: 'Fulham' }], now, async () => { throw new Error('x'); });
   assert.deepEqual(bad, []);
 });
+
+test('European club history = European games + domestic league (via the team record); 403 falls back to the second host', async () => {
+  const { createEspnProvider } = require('../server.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'trine-eu-'));
+  const urls = [];
+  const ev = (id, home, away, hg, ag, slug) => ({
+    id, date: '2026-10-01T18:00Z', league: { slug }, status: { type: { completed: true } },
+    competitions: [{ competitors: [{ homeAway: 'home', score: String(hg), team: { id: home } }, { homeAway: 'away', score: String(ag), team: { id: away } }] }]
+  });
+  const fetchImpl = async url => {
+    urls.push(url);
+    if (url.startsWith('https://site.api.espn.com')) return { ok: false, status: 403, json: async () => ({}) };
+    let body = {};
+    if (/uefa\.champions\/teams\/7$/.test(url)) body = { team: { defaultLeague: { slug: 'eng.1' } } };
+    else if (/uefa\.champions\/teams\/7\/schedule/.test(url)) body = { events: [ev('c1', '7', '8', 2, 1, 'uefa.champions')] };
+    else if (/eng\.1\/teams\/7\/schedule/.test(url)) body = { events: [ev('d1', '7', '9', 1, 1, 'eng.1'), ev('x', '7', '9', 3, 0, 'uefa.europa')] };
+    return { ok: true, status: 200, json: async () => body };
+  };
+  const p = createEspnProvider({ dataDir: dir, fetchImpl, nowFn: () => Date.UTC(2026, 11, 8) });
+  const rows = await p.getTeamMatches('uefa.champions', '7', 2026);
+  assert.deepEqual(rows.map(r => r.id).sort(), ['c1', 'd1']); // the Europa League event is not mixed in
+  assert.ok(urls.some(u => u.startsWith('https://site.web.api.espn.com')));
+  assert.ok(require('../server.js').LEAGUES.includes('uefa.champions'));
+});
