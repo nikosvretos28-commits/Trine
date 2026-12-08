@@ -664,7 +664,15 @@ function createEspnProvider({ dataDir, fetchImpl = fetch, leagues = LEAGUES, con
       const results = await Promise.all(jobs.map(async job => {
         let responseStatus = null;
         try {
-          const data = await limited(() => espnJson(`/${job.league}/scoreboard?dates=${job.dates}&limit=500`, status => { responseStatus = status; }));
+          let data = await limited(() => espnJson(`/${job.league}/scoreboard?dates=${job.dates}&limit=500`, status => { responseStatus = status; }));
+          if (data === null) {
+            // ESPN answers 400 to the date-range form; one request per day works (checked 2026-12-08).
+            const days = [firstDate, dateStr, lastDate];
+            const parts = await Promise.all(days.map(day => limited(() => espnJson(`/${job.league}/scoreboard?dates=${day.replace(/-/g, '')}`, status => { responseStatus = status; }))));
+            const events = [];
+            for (const part of parts) if (part && part.events) events.push(...part.events);
+            data = parts.some(Boolean) ? { events } : null;
+          }
           return { ...job, data, responseStatus };
         } catch (err) {
           return { ...job, data: null, responseStatus, error: err };

@@ -466,3 +466,19 @@ test('European club history = European games + domestic league (via the team rec
   assert.ok(urls.some(u => u.startsWith('https://site.web.api.espn.com')));
   assert.ok(require('../server.js').LEAGUES.includes('uefa.champions'));
 });
+
+test('ESPN scoreboard: when the date range answers 400, one request per day is used', async () => {
+  const { createEspnProvider } = require('../server.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'trine-sb-'));
+  const event = { id: 'e1', date: '2026-12-08T20:00Z', status: { type: { state: 'pre' } },
+    competitions: [{ competitors: [{ homeAway: 'home', team: { id: '1', displayName: 'A' } }, { homeAway: 'away', team: { id: '2', displayName: 'B' } }] }] };
+  const fetchImpl = async url => {
+    if (/dates=\d{8}-\d{8}/.test(url)) return { ok: false, status: 400, json: async () => ({}) };
+    const hit = url.includes('uefa.champions') && url.includes('dates=20261208');
+    return { ok: true, status: 200, json: async () => ({ events: hit ? [event] : [] }) };
+  };
+  const p = createEspnProvider({ dataDir: dir, fetchImpl, leagues: ['uefa.champions'] });
+  const out = await p.getFixtures('2026-12-08');
+  assert.equal(out.fixtures.length, 1);
+  assert.equal(out.fixtures[0].home.name, 'A');
+});
