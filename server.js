@@ -7,7 +7,7 @@
  * two lists for today's first-division fixtures:
  *   - Ippo alert: one win pick per match, only when all three levels agree
  *   - Book alert: draws, only when all three levels show a high draw rate
- * The three levels are: league head-to-head history, the last 3 years, and the last 7 matches.
+ * The three levels are: league head-to-head history, the whole current season, and the last 7 matches.
  *
  * Match data comes from the configured provider. Nothing is estimated or filled in: a match with
  * too little history is simply not proposed.
@@ -19,6 +19,8 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { createHistoryLoader: createCsvLoader, matchTeam: csvMatchTeam, LEAGUE_MAP: CSV_LEAGUES } = require('./lib/footballdata-csv');
+const { buildReport } = require('./lib/prematch');
 const { createSofascoreRefereeProvider } = require('./providers/sofascore-referee');
 const { createWhistleIqProvider } = require('./providers/whistleiq');
 const { createFootballDataProvider } = require('./providers/football-data');
@@ -44,10 +46,9 @@ const DEFAULTS = {
   retryMs: 15 * 60 * 1000,          // wait after a failed run
   maxPerList: 7,
   historySeasons: 8,                // seasons of head-to-head history fetched per team
-  threeYearsDays: Math.round(3 * 365.25),
   formGames: 7,
   minH2h: 4,                        // minimum past league meetings between the two teams
-  minThreeYears: 15,                // minimum home games (home team) and away games (away team)
+  minSeason: 6,                     // minimum home games (home team) and away games (away team) this season
   winMin: 0.5,                      // Ippo: picked side must reach this share at every level
   drawMin: 0.34                     // Book: draw share required at every level
 };
@@ -57,7 +58,7 @@ function loadConfig() {
     ...DEFAULTS,
     historySeasons: numEnv('HISTORY_SEASONS', DEFAULTS.historySeasons),
     minH2h: numEnv('MIN_H2H', DEFAULTS.minH2h),
-    minThreeYears: numEnv('MIN_THREE_YEARS', DEFAULTS.minThreeYears),
+    minSeason: numEnv('MIN_SEASON_GAMES', DEFAULTS.minSeason),
     winMin: numEnv('WIN_MIN', DEFAULTS.winMin),
     drawMin: numEnv('DRAW_MIN', DEFAULTS.drawMin),
     maxPerList: numEnv('MAX_PER_LIST', DEFAULTS.maxPerList)
@@ -128,13 +129,20 @@ function levelHistory(homeId, awayId, homeHistory, cfg) {
   return { p: [r.W, r.D, r.L], n: r.n };
 }
 
-// Level 2: last 3 years. Home team's home games against the away team's away games.
-function levelThreeYears(homeId, awayId, homeHistory, awayHistory, nowMs, cfg) {
-  const since = nowMs - cfg.threeYearsDays * 86400000;
+// First day of the season that contains nowMs: 1 July (Athens calendar). Whole-season sample, as the owner asked.
+function seasonStartMs(nowMs, tz = DEFAULTS.tz) {
+  const p = athensParts(nowMs, tz);
+  const month = Number(p.date.slice(5, 7));
+  return Date.UTC(month >= 7 ? p.year : p.year - 1, 6, 1);
+}
+
+// Level 2: the whole current season. Home team's home games against the away team's away games.
+function levelSeason(homeId, awayId, homeHistory, awayHistory, nowMs, cfg) {
+  const since = seasonStartMs(nowMs);
   const homeGames = homeHistory.filter(m => m.homeId === homeId && m.date >= since).map(m => resultFor(m, homeId));
   const awayGames = awayHistory.filter(m => m.awayId === awayId && m.date >= since).map(m => resultFor(m, awayId));
   const level = combine(rates(homeGames), rates(awayGames));
-  if (!level || level.n < cfg.minThreeYears) return null;
+  if (!level || level.n < cfg.minSeason) return null;
   return level;
 }
 
@@ -149,18 +157,34 @@ function levelForm(homeId, awayId, homeHistory, awayHistory, nowMs, cfg) {
 
 const round4 = x => Math.round(x * 10000) / 10000;
 
+// Consecutive draws a team comes from (history is newest first). Only flagged from 2 upwards.
+function drawStreak(history, teamId, nowMs) {
+  let n = 0;
+  for (const m of history) {
+    if (m.date > nowMs) continue;
+    if (resultFor(m, teamId) !== 'D') break;
+    n += 1;
+  }
+  return n;
+}
+
 // Decide whether a fixture produces an Ippo and/or a Book pick. homeHistory/awayHistory are sorted newest first.
 function evaluateFixture(fixture, homeHistory, awayHistory, nowMs, cfg) {
   const homeId = fixture.home.id;
   const awayId = fixture.away.id;
   const levels = [
     levelHistory(homeId, awayId, homeHistory, cfg),
-    levelThreeYears(homeId, awayId, homeHistory, awayHistory, nowMs, cfg),
+    levelSeason(homeId, awayId, homeHistory, awayHistory, nowMs, cfg),
     levelForm(homeId, awayId, homeHistory, awayHistory, nowMs, cfg)
   ];
   if (levels.some(l => !l)) return { ippo: null, book: null, reason: 'insufficient_history' };
 
-  const sample = { h2h: levels[0].n, threeYears: levels[1].n, form: levels[2].n };
+  const streaks = { home: drawStreak(homeHistory, homeId, nowMs), away: drawStreak(awayHistory, awayId, nowMs) };
+  const notes = [];
+  if (streaks.home >= 2) notes.push(`${fixture.home.name}: ${streaks.home} ισοπαλίες στη σειρά`);
+  if (streaks.away >= 2) notes.push(`${fixture.away.name}: ${streaks.away} ισοπαλίες στη σειρά`);
+  const streakFields = notes.length ? { drawStreak: streaks, streakNote: notes.join(' · ') } : {};
+  const sample = { h2h: levels[0].n, season: levels[1].n, form: levels[2].n };
   const make = (idx, market) => {
     const probs = levels.map(l => round4(l.p[idx]));
     return {
@@ -171,7 +195,8 @@ function evaluateFixture(fixture, homeHistory, awayHistory, nowMs, cfg) {
       kickoff: fixture.kickoff,
       score: round4(probs.reduce((a, b) => a + b, 0) / probs.length),
       levels: probs,
-      sample
+      sample,
+      ...streakFields
     };
   };
 
@@ -482,6 +507,27 @@ async function loadHistory(provider, league, teamId, nowMs, cfg) {
   return all.sort((a, b) => b.date - a.date);
 }
 
+/* ------------------------------------------------ pre-match team statistics
+ * Season-to-date team metrics (goals, xG, shots, corners, cards, fouls) from Football-Data.co.uk CSV files,
+ * main leagues only. Additive: a failure here never touches the Ippo/Book picks.
+ */
+async function buildReports(matches, nowMs, csvLoader, log = () => {}) {
+  const reports = [];
+  const rowsByLeague = new Map();
+  for (const fx of matches) {
+    const kind = CSV_LEAGUES[fx.league];
+    if (!kind || kind[0] !== 'main') continue;
+    try {
+      if (!rowsByLeague.has(fx.league)) rowsByLeague.set(fx.league, csvLoader(fx.league));
+      const rows = await rowsByLeague.get(fx.league);
+      if (!rows || !rows.length) continue;
+      const report = buildReport(fx, rows, { nowMs, matchTeam: csvMatchTeam, aliases: {}, refereeState: 'no-source' });
+      if (report) reports.push(report);
+    } catch (err) { log(`pre-match report skipped (${fx.home} - ${fx.away}): ${String(err && err.message || err).slice(0, 100)}`); }
+  }
+  return reports.sort((a, b) => String(a.kickoff).localeCompare(String(b.kickoff)));
+}
+
 /* -------------------------------------------------------------- ESPN data */
 
 const ESPN_BASE = 'https://site.api.espn.com/apis/site/v2/sports/soccer';
@@ -693,6 +739,7 @@ function createApp(options = {}) {
   const refereeProvider = options.refereeProvider || (process.env.REFEREE_PROVIDER === 'sofascore' ? createSofascoreRefereeProvider() : null);
   const whistleIqProvider = options.whistleIqProvider || (process.env.WHISTLEIQ_RAPIDAPI_KEY ? createWhistleIqProvider() : null);
   const adminToken = options.adminToken !== undefined ? options.adminToken : (process.env.ADMIN_TOKEN || '');
+  const csvLoader = options.csvLoader !== undefined ? options.csvLoader : (options.providers ? null : createCsvLoader({ cacheDir: path.join(dataDir, 'csv'), log: { warn: (...a) => (options.log || console.log)('[trine]', ...a) } }));
   const indexFile = options.indexFile || path.join(__dirname, 'index.html');
   const picksFile = path.join(dataDir, 'picks.json');
   const log = options.log || ((...args) => console.log('[trine]', ...args));
@@ -712,6 +759,10 @@ function createApp(options = {}) {
       const picks = await buildPicksWithFallback(providers, dateStr, startedAt, cfg, (failed, error) => {
         log(`provider ${failed.name || 'unnamed'} failed, continuing with the others: ${error.message || error}`);
       });
+      if (csvLoader) {
+        try { picks.reports = await buildReports(picks.matches || [], startedAt, csvLoader, log); }
+        catch (err) { log('pre-match reports failed:', String(err && err.message || err)); picks.reports = []; }
+      }
       state.picks = picks;
       state.lastError = null;
       try {
@@ -855,5 +906,5 @@ if (require.main === module) {
 module.exports = {
   createApp, createEspnProvider, createFootballDataProvider, buildPicks, buildPicksWithFallback, withProviderFallback, evaluateFixture, parseFixture, parseFinishedMatch,
   mergeFixtureLists, sameTeam, teamTokens,
-  rates, combine, resultFor, athensParts, shiftDate, DEFAULTS, LEAGUES
+  rates, combine, resultFor, athensParts, shiftDate, DEFAULTS, LEAGUES, buildReports, seasonStartMs, drawStreak
 };

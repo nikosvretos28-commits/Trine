@@ -332,10 +332,10 @@ test('the merged path produces exactly what evaluateFixture produces on its own'
   function fd_fixture() { return { ...A('1', 'Manchester United FC', 'Chelsea FC'), provider: 'fd' }; }
 });
 
-test('the decision thresholds are the original ones', () => {
+test('the decision thresholds are the agreed ones (season level: 6 games)', () => {
   assert.deepEqual(
-    [DEFAULTS.winMin, DEFAULTS.drawMin, DEFAULTS.minH2h, DEFAULTS.minThreeYears, DEFAULTS.formGames, DEFAULTS.maxPerList],
-    [0.5, 0.34, 4, 15, 7, 7]
+    [DEFAULTS.winMin, DEFAULTS.drawMin, DEFAULTS.minH2h, DEFAULTS.minSeason, DEFAULTS.formGames, DEFAULTS.maxPerList],
+    [0.5, 0.34, 4, 6, 7, 7]
   );
 });
 
