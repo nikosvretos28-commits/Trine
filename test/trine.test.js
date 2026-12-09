@@ -526,3 +526,17 @@ test('robots.txt allows reading', async () => {
   assert.match(res.body, /Allow: \//);
   await app.stop();
 });
+
+test('pre-match report: ESPN names that differ from Football-Data names are matched through built-in aliases', async () => {
+  const { buildReports } = require('../server.js');
+  const now = Date.UTC(2026, 11, 9);
+  const rows = [];
+  for (let i = 0; i < 8; i++) rows.push([Date.UTC(2026, 7, 15 + i * 7), 'Vallecano', 'Ath Bilbao', 1, 1]);
+  const logs = [];
+  const out = await buildReports([{ league: 'esp.1', home: 'Rayo Vallecano de Madrid', away: 'Athletic Club', kickoff: 'k' }], now, async () => rows, m => logs.push(m));
+  assert.equal(out.length, 1);
+  assert.equal(out[0].home, 'Vallecano');
+  const none = await buildReports([{ league: 'esp.1', home: 'Unknown FC', away: 'Athletic Club' }], now, async () => rows, m => logs.push(m));
+  assert.deepEqual(none, []);
+  assert.ok(logs.some(l => /team name not matched/.test(l)), 'the skip is logged');
+});

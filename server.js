@@ -551,9 +551,10 @@ async function buildReports(matches, nowMs, csvLoader, log = () => {}) {
     try {
       if (!rowsByLeague.has(fx.league)) rowsByLeague.set(fx.league, csvLoader(fx.league));
       const rows = await rowsByLeague.get(fx.league);
-      if (!rows || !rows.length) continue;
+      if (!rows || !rows.length) { log(`pre-match report skipped (${fx.home} - ${fx.away}): no history file for ${fx.league}`); continue; }
       const report = buildReport(fx, rows, { nowMs, matchTeam: csvMatchTeam, aliases: {}, refereeState: 'no-source' });
       if (report) reports.push(report);
+      else log(`pre-match report skipped (${fx.home} - ${fx.away}): team name not matched in the ${fx.league} file, or no games this season`);
     } catch (err) { log(`pre-match report skipped (${fx.home} - ${fx.away}): ${String(err && err.message || err).slice(0, 100)}`); }
   }
   return reports.sort((a, b) => String(a.kickoff).localeCompare(String(b.kickoff)));
