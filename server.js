@@ -3,7 +3,7 @@
 /*
  * TRINE backend.
  *
- * Serves index.html and GET /api/picks. Once a day (from 06:00 Europe/Athens) it builds
+ * Serves index.html and GET /api/picks. Once a day (from 07:00 Europe/Athens) it builds
  * two lists for today's first-division fixtures:
  *   - Ippo alert: one win pick per match, only when all three levels agree
  *   - Book alert: draws, only when all three levels show a high draw rate
@@ -45,7 +45,7 @@ const EUROPEAN = new Set(['uefa.champions', 'uefa.europa', 'uefa.europa.conf']);
 
 const DEFAULTS = {
   tz: 'Europe/Athens',
-  runFromMinute: 6 * 60,            // 06:00 Athens
+  runFromMinute: 7 * 60,            // 07:00 Athens
   retryMs: 15 * 60 * 1000,          // wait after a failed run
   maxPerList: 7,
   historySeasons: 8,                // seasons of head-to-head history fetched per team
@@ -851,7 +851,7 @@ function createApp(options = {}) {
     return true;
   }
 
-  // Runs the job when today's picks are missing and it is 06:00 or later in Athens.
+  // Runs the job when today's picks are missing and it is 07:00 or later in Athens.
   // Called by the timer and by every /api/picks request, so a sleeping host still catches up.
   function ensureFresh() {
     if (state.running) return;

@@ -252,13 +252,13 @@ details ul { margin: 10px 0 0; padding-left: 18px; color: var(--muted); }
     if (d.status !== "ready") {
       st.textContent = d.running ? "Υπολογίζω…" : "Σε αναμονή";
       banner.innerHTML = '<div class="banner' + (d.lastError ? " err" : "") + '">' +
-        (d.lastError ? "Η τελευταία εκτέλεση απέτυχε: " + esc(d.lastError) + " Θα ξαναδοκιμάσει μόνη της." : "Οι προτάσεις της ημέρας υπολογίζονται από τις 06:00 ώρα Ελλάδας. Η σελίδα ανανεώνεται μόνη της.") + "</div>";
+        (d.lastError ? "Η τελευταία εκτέλεση απέτυχε: " + esc(d.lastError) + " Θα ξαναδοκιμάσει μόνη της." : "Οι προτάσεις της ημέρας υπολογίζονται από τις 07:00 ώρα Ελλάδας. Η σελίδα ανανεώνεται μόνη της.") + "</div>";
       document.getElementById("matches").innerHTML = ""; document.getElementById("ippo").innerHTML = ""; document.getElementById("book").innerHTML = "";
       wait = 15000;
     } else {
       var stale = d.date !== d.today;
       st.textContent = d.date + " · " + d.fixtures + " αγώνες";
-      banner.innerHTML = stale ? '<div class="banner">Οι προτάσεις που βλέπεις είναι της ' + esc(d.date) + '. Οι σημερινές θα εμφανιστούν μετά τις 06:00.</div>' : "";
+      banner.innerHTML = stale ? '<div class="banner">Οι προτάσεις που βλέπεις είναι της ' + esc(d.date) + '. Οι σημερινές θα εμφανιστούν μετά τις 07:00.</div>' : "";
       document.getElementById("matches").innerHTML = renderMatches(d.matches || []);
       document.getElementById("ippo").innerHTML = list(d.ippoAlert || [], false);
       document.getElementById("book").innerHTML = list(d.bookAlert || [], true);
