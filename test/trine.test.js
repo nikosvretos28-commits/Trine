@@ -540,3 +540,13 @@ test('pre-match report: ESPN names that differ from Football-Data names are matc
   assert.deepEqual(none, []);
   assert.ok(logs.some(l => /team name not matched/.test(l)), 'the skip is logged');
 });
+
+test('season window: calendar-year leagues start on 1 January, the others on 1 July', () => {
+  const { seasonStartMs, CALENDAR_YEAR, LEAGUES } = require('../server.js');
+  const now = Date.UTC(2026, 11, 9);
+  assert.equal(seasonStartMs(now, 'bra.1'), Date.UTC(2026, 0, 1));
+  assert.equal(seasonStartMs(now, 'col.1'), Date.UTC(2026, 0, 1));
+  assert.equal(seasonStartMs(now, 'eng.1'), Date.UTC(2026, 6, 1));
+  assert.equal(seasonStartMs(now), Date.UTC(2026, 6, 1));
+  for (const code of ['col.1', 'chi.1', 'uru.1', 'ecu.1', 'par.1', 'per.1']) assert.ok(LEAGUES.includes(code) && CALENDAR_YEAR.has(code), code);
+});
