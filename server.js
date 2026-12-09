@@ -220,7 +220,22 @@ function evaluateFixture(fixture, homeHistory, awayHistory, nowMs, cfg) {
   }
   const drawAgrees = gating.every(l => l.p[1] >= cfg.drawMin && ownRates(l, 1).every(share => share >= cfg.drawMin));
   const book = drawAgrees ? make(1, 'Ισοπαλία') : null;
-  return { ippo, book, reason: 'ok' };
+
+  // "Almost a pick": no pick, but all gating levels except one agree. Shown separately, never counted as a pick.
+  let near = null;
+  if (!ippo || !book) {
+    const check = (l, idx) => idx === 1
+      ? l.p[1] >= cfg.drawMin && ownRates(l, 1).every(share => share >= cfg.drawMin)
+      : l.p[idx] >= cfg.winMin && l.p[idx] > l.p[1] && l.p[idx] > l.p[idx === 0 ? 2 : 0] && ownRates(l, idx).every(share => share >= cfg.winMin);
+    for (const [idx, market, taken] of [[0, `Νίκη ${fixture.home.name}`, ippo], [2, `Νίκη ${fixture.away.name}`, ippo], [1, 'Ισοπαλία', book]]) {
+      if (taken) continue;
+      const passed = gating.filter(l => check(l, idx)).length;
+      if (passed < 1 || passed < gating.length - 1) continue;
+      const candidate = { ...make(idx, market), passed, of: gating.length, list: idx === 1 ? 'book' : 'ippo' };
+      if (!near || candidate.passed > near.passed || (candidate.passed === near.passed && candidate.score > near.score)) near = candidate;
+    }
+  }
+  return { ippo, book, near, reason: 'ok' };
 }
 
 const bySignal = (a, b) => b.score - a.score || String(a.kickoff).localeCompare(String(b.kickoff));
@@ -361,6 +376,7 @@ async function buildPicksWithFallback(providers, dateStr, nowMs, cfg, onProvider
   const skipped = [];
   const ippoAll = [];
   const bookAll = [];
+  const nearAll = [];
   let insufficient = 0;
 
   const histories = new Map();
@@ -387,6 +403,7 @@ async function buildPicksWithFallback(providers, dateStr, nowMs, cfg, onProvider
         if (result.reason === 'ok') {
           if (result.ippo) ippoAll.push(result.ippo);
           if (result.book) bookAll.push(result.book);
+          if (result.near) nearAll.push(result.near);
           return;
         }
         insufficientSeen = true;
@@ -426,6 +443,7 @@ async function buildPicksWithFallback(providers, dateStr, nowMs, cfg, onProvider
     })),
     ippoAlert: ippoAll.sort(bySignal).slice(0, cfg.maxPerList),
     bookAlert: bookAll.sort(bySignal).slice(0, cfg.maxPerList),
+    nearMisses: nearAll.sort(bySignal).slice(0, cfg.maxPerList),
     unmatched,
     skipped,
     stats: { analysed: entries.length - unmatched.length - skipped.length, insufficientHistory: insufficient },
@@ -453,6 +471,7 @@ async function buildPicks(provider, dateStr, nowMs, cfg) {
   const skipped = [];
   const ippoAll = [];
   const bookAll = [];
+  const nearAll = [];
   let insufficient = 0;
 
   const histories = new Map();
@@ -476,6 +495,7 @@ async function buildPicks(provider, dateStr, nowMs, cfg) {
       if (result.reason !== 'ok') insufficient += 1;
       if (result.ippo) ippoAll.push(result.ippo);
       if (result.book) bookAll.push(result.book);
+      if (result.near) nearAll.push(result.near);
     } catch (err) {
       skipped.push({ home: fixture.home.name, away: fixture.away.name, reason: String(err && err.message || err) });
     }
@@ -492,6 +512,7 @@ async function buildPicks(provider, dateStr, nowMs, cfg) {
     })),
     ippoAlert: ippoAll.sort(bySignal).slice(0, cfg.maxPerList),
     bookAlert: bookAll.sort(bySignal).slice(0, cfg.maxPerList),
+    nearMisses: nearAll.sort(bySignal).slice(0, cfg.maxPerList),
     unmatched,
     skipped,
     stats: { analysed: fixtures.length - unmatched.length - skipped.length, insufficientHistory: insufficient },
