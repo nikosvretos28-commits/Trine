@@ -342,7 +342,7 @@ test('server: /api/picks contract, scheduling window, admin endpoint, static pag
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'trine-'));
   const quiet = () => {};
 
-  // before 06:00 in Athens nothing is computed
+  // before 07:00 in Athens nothing is computed
   const early = createApp({ provider, dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'trine-')), nowFn: () => Date.parse('2026-12-03T02:00:00Z'), log: quiet, adminToken: '' });
   const earlyPort = await early.start(0);
   const pending = JSON.parse((await request(earlyPort, 'GET', '/api/picks')).body);
@@ -350,7 +350,7 @@ test('server: /api/picks contract, scheduling window, admin endpoint, static pag
   assert.equal(pending.running, false);
   await early.stop();
 
-  // after 06:00 the first request starts the job
+  // after 07:00 the first request starts the job
   const app = createApp({ provider, dataDir, nowFn: () => NOW, log: quiet, adminToken: 'secret-token' });
   const port = await app.start(0);
   await settle(app);
