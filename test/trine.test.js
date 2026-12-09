@@ -516,3 +516,13 @@ test('near-miss: one gating level short is reported separately and is not a pick
   assert.equal(r.ippo, null);
   assert.ok(r.near && r.near.passed >= 1 && r.near.passed < r.near.of + 1);
 });
+
+test('robots.txt allows reading', async () => {
+  const provider = { name: 'p', getFixtures: async () => ({ fixtures: [], failedLeagues: [] }), getTeamMatches: async () => [] };
+  const app = createApp({ provider, dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'trine-r-')), nowFn: () => Date.parse('2026-12-03T02:00:00Z'), log: () => {}, adminToken: '' });
+  const port = await app.start(0);
+  const res = await request(port, 'GET', '/robots.txt');
+  assert.equal(res.status, 200);
+  assert.match(res.body, /Allow: \//);
+  await app.stop();
+});

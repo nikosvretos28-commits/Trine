@@ -923,6 +923,7 @@ function createApp(options = {}) {
       return;
     }
     if (pathname === '/healthz' && isRead) return sendText(res, 200, 'ok');
+    if (pathname === '/robots.txt' && isRead) return sendText(res, 200, 'User-agent: *\nAllow: /\n');
     if ((pathname === '/' || pathname === '/index.html') && isRead) {
       try { return sendText(res, 200, fs.readFileSync(indexFile, 'utf8'), 'text/html; charset=utf-8'); }
       catch (_) { return sendText(res, 500, 'index.html λείπει από τον διακομιστή'); }
