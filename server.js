@@ -38,6 +38,7 @@ function numEnv(name, fallback) {
 const LEAGUES = [
   'eng.1', 'sco.1', 'ger.1', 'ita.1', 'esp.1', 'fra.1', 'ned.1', 'bel.1', 'por.1', 'tur.1', 'gre.1', 'arg.1', 'aut.1',
   'bra.1', 'den.1', 'fin.1', 'irl.1', 'jpn.1', 'mex.1', 'nor.1', 'pol.1', 'rou.1', 'rus.1', 'swe.1', 'sui.1', 'usa.1',
+  'col.1', 'chi.1', 'uru.1', 'ecu.1', 'par.1', 'per.1',
   'uefa.champions', 'uefa.europa', 'uefa.europa.conf'
 ];
 // European club competitions: a club plays few games in them, so its history is the competition PLUS its domestic league.
@@ -135,15 +136,19 @@ function levelHistory(homeId, awayId, homeHistory, cfg, minMeetings = cfg.minH2h
 }
 
 // First day of the season that contains nowMs: 1 July (Athens calendar). Whole-season sample, as the owner asked.
-function seasonStartMs(nowMs, tz = DEFAULTS.tz) {
+// Leagues whose season is the calendar year (1 January to December). All others run from 1 July.
+const CALENDAR_YEAR = new Set(['arg.1', 'bra.1', 'col.1', 'chi.1', 'uru.1', 'ecu.1', 'par.1', 'per.1', 'nor.1', 'swe.1', 'fin.1', 'jpn.1', 'usa.1', 'irl.1']);
+
+function seasonStartMs(nowMs, league = null, tz = DEFAULTS.tz) {
   const p = athensParts(nowMs, tz);
+  if (league && CALENDAR_YEAR.has(league)) return Date.UTC(p.year, 0, 1);
   const month = Number(p.date.slice(5, 7));
   return Date.UTC(month >= 7 ? p.year : p.year - 1, 6, 1);
 }
 
 // Level 2: the whole current season. Home team's home games against the away team's away games.
-function levelSeason(homeId, awayId, homeHistory, awayHistory, nowMs, cfg) {
-  const since = seasonStartMs(nowMs);
+function levelSeason(homeId, awayId, homeHistory, awayHistory, nowMs, cfg, league = null) {
+  const since = seasonStartMs(nowMs, league);
   const homeGames = homeHistory.filter(m => m.homeId === homeId && m.date >= since).map(m => resultFor(m, homeId));
   const awayGames = awayHistory.filter(m => m.awayId === awayId && m.date >= since).map(m => resultFor(m, awayId));
   const level = combine(rates(homeGames), rates(awayGames));
@@ -182,7 +187,7 @@ function evaluateFixture(fixture, homeHistory, awayHistory, nowMs, cfg) {
   const euro = EUROPEAN.has(fixture.league);
   const levels = [
     levelHistory(homeId, awayId, homeHistory, cfg, euro ? 1 : cfg.minH2h),
-    levelSeason(homeId, awayId, homeHistory, awayHistory, nowMs, cfg),
+    levelSeason(homeId, awayId, homeHistory, awayHistory, nowMs, cfg, fixture.league),
     levelForm(homeId, awayId, homeHistory, awayHistory, nowMs, cfg)
   ];
   const gating = euro ? levels.slice(1) : levels;
@@ -973,5 +978,5 @@ if (require.main === module) {
 module.exports = {
   createApp, createEspnProvider, createFootballDataProvider, buildPicks, buildPicksWithFallback, withProviderFallback, evaluateFixture, parseFixture, parseFinishedMatch,
   mergeFixtureLists, sameTeam, teamTokens,
-  rates, combine, resultFor, athensParts, shiftDate, DEFAULTS, LEAGUES, EUROPEAN, buildReports, seasonStartMs, drawStreak
+  rates, combine, resultFor, athensParts, shiftDate, DEFAULTS, LEAGUES, EUROPEAN, CALENDAR_YEAR, buildReports, seasonStartMs, drawStreak
 };
