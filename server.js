@@ -39,6 +39,10 @@ const LEAGUES = [
   'eng.1', 'sco.1', 'ger.1', 'ita.1', 'esp.1', 'fra.1', 'ned.1', 'bel.1', 'por.1', 'tur.1', 'gre.1', 'arg.1', 'aut.1',
   'bra.1', 'den.1', 'fin.1', 'irl.1', 'jpn.1', 'mex.1', 'nor.1', 'pol.1', 'rou.1', 'rus.1', 'swe.1', 'sui.1', 'usa.1',
   'col.1', 'chi.1', 'uru.1', 'ecu.1', 'par.1', 'per.1',
+  // other first divisions in ESPN's list
+  'ven.1', 'bol.1', 'hon.1', 'crc.1', 'gua.1', 'slv.1', 'chn.1', 'aus.1', 'ksa.1', 'ind.1', 'rsa.1',
+  // second divisions available in ESPN
+  'eng.2', 'esp.2', 'ger.2', 'ita.2', 'fra.2', 'ned.2', 'sco.2', 'bra.2', 'arg.2', 'uru.2', 'mex.2', 'usa.usl.1', 'ind.2',
   'uefa.champions', 'uefa.europa', 'uefa.europa.conf'
 ];
 // European club competitions: a club plays few games in them, so its history is the competition PLUS its domestic league.
@@ -137,7 +141,7 @@ function levelHistory(homeId, awayId, homeHistory, cfg, minMeetings = cfg.minH2h
 
 // First day of the season that contains nowMs: 1 July (Athens calendar). Whole-season sample, as the owner asked.
 // Leagues whose season is the calendar year (1 January to December). All others run from 1 July.
-const CALENDAR_YEAR = new Set(['arg.1', 'bra.1', 'col.1', 'chi.1', 'uru.1', 'ecu.1', 'par.1', 'per.1', 'nor.1', 'swe.1', 'fin.1', 'jpn.1', 'usa.1', 'irl.1']);
+const CALENDAR_YEAR = new Set(['arg.1', 'bra.1', 'col.1', 'chi.1', 'uru.1', 'ecu.1', 'par.1', 'per.1', 'nor.1', 'swe.1', 'fin.1', 'jpn.1', 'usa.1', 'irl.1', 'chn.1', 'ven.1', 'bol.1', 'bra.2', 'arg.2', 'uru.2', 'usa.usl.1']);
 
 function seasonStartMs(nowMs, league = null, tz = DEFAULTS.tz) {
   const p = athensParts(nowMs, tz);
