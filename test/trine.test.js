@@ -550,3 +550,9 @@ test('season window: calendar-year leagues start on 1 January, the others on 1 J
   assert.equal(seasonStartMs(now), Date.UTC(2026, 6, 1));
   for (const code of ['col.1', 'chi.1', 'uru.1', 'ecu.1', 'par.1', 'per.1']) assert.ok(LEAGUES.includes(code) && CALENDAR_YEAR.has(code), code);
 });
+
+test('league list: second divisions and extra first divisions are configured, with no duplicates', () => {
+  const { LEAGUES } = require('../server.js');
+  for (const code of ['eng.2', 'esp.2', 'ger.2', 'ita.2', 'fra.2', 'ned.2', 'sco.2', 'bra.2', 'arg.2', 'ven.1', 'ksa.1', 'usa.usl.1']) assert.ok(LEAGUES.includes(code), code);
+  assert.equal(new Set(LEAGUES).size, LEAGUES.length);
+});
