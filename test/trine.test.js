@@ -378,8 +378,14 @@ test('server: /api/picks contract, scheduling window, admin endpoint, static pag
   assert.match((await request(port, 'GET', '/')).headers['content-security-policy'], /default-src 'self'/);
   const script = html.slice(html.lastIndexOf('<script>') + 8, html.lastIndexOf('</script>'));
   const els = {};
-  const document = { getElementById: id => (els[id] = els[id] || { innerHTML: '', textContent: '' }) };
-  const sandbox = { document, fetch: async () => ({ json: async () => data }), setTimeout: () => 0, clearTimeout: () => {}, Intl, Date, Math, String };
+  const stubEl = () => ({ innerHTML: '', textContent: '', hidden: false, className: '', style: { setProperty() {} }, classList: { add() {}, remove() {}, toggle() {} },
+    addEventListener() {}, getAttribute: () => '', setAttribute() {}, getContext: () => null, getBoundingClientRect: () => ({}), closest: () => null });
+  const document = { getElementById: id => (els[id] = els[id] || stubEl()), querySelectorAll: () => [], addEventListener() {}, documentElement: stubEl() };
+  const store = new Map();
+  const localStorage = { getItem: k => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)) };
+  const sandbox = { document, localStorage, fetch: async () => ({ json: async () => data }), setTimeout: () => 0, clearTimeout: () => {}, setInterval: () => 0,
+    requestAnimationFrame: () => 0, navigator: {}, JSON, Object, Array, Number, isFinite, Intl, Date, Math, String };
+  sandbox.window = sandbox;
   vm.runInNewContext(script, sandbox);
   await new Promise(r => setTimeout(r, 20));
   assert.match(els.status.textContent, /2026-12-03 · 2 αγώνες/);
@@ -389,6 +395,8 @@ test('server: /api/picks contract, scheduling window, admin endpoint, static pag
   assert.match(els.ippo.innerHTML, /Team H – Team A/);
   assert.match(els.book.innerHTML, /Καμία πρόταση σήμερα/);
   assert.equal(els.banner.innerHTML, '');
+  assert.match(els.pin.innerHTML, /Πρόταση της ημέρας/);
+  assert.ok(store.has('trine-last-v1'), 'the ready payload is cached for the next visit');
 
   // admin endpoint
   assert.equal((await request(port, 'POST', '/api/run')).status, 403);

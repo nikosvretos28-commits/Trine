@@ -2,129 +2,332 @@
 <html lang="el">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ecebe6">
 <title>Trine</title>
-<meta name="description" content="Καθημερινές προ-αγωνιστικές προτάσεις: Ιππο alert και Book alert.">
+<meta name="description" content="Τρία επίπεδα. Μία συμφωνία. Αυτόματες προ-αγωνιστικές προτάσεις: Ιππο alert και Book alert.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@800&family=JetBrains+Mono:wght@400;500;700&family=Manrope:wght@400;500;600;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Doto:wght@400;800&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
 <style>
 :root {
-  color-scheme: light dark;
-  --bg: #f3f4f7; --surface: #ffffff; --faint: #eceef4; --fg: #0b1020; --muted: #5b6477; --line: #dadde6;
-  --accent: #2a3ff0; --accent-ink: #ffffff; --accent-soft: #e3e7fd; --bad: #a3321f;
-  --font-brand: "Bricolage Grotesque", "Manrope", system-ui, sans-serif;
-  --font-body: "Manrope", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-data: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+  color-scheme: light;
+  --bg: #ecebe6; --panel: #f8f7f3; --ink: #0f0f0e; --muted: #67665f; --dim: #9b9a92;
+  --line: #cfcdc3; --line-strong: #0f0f0e;
+  --c1: #1f3dff;   /* ιστορικό: κοβάλτιο */
+  --c2: #ff4a14;   /* σεζόν: πορτοκαλί σήματος */
+  --c3: #0f0f0e;   /* φόρμα: μελάνι */
+  --hl: #ffe14a;   /* συμφωνία: μαρκαδόρος */
+  --hl-ink: #0f0f0e; --bad: #c2260c; --dot: rgba(15, 15, 14, .16);
+  --f-ui: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+  --f-dot: "Doto", "IBM Plex Mono", ui-monospace, monospace;
 }
 @media (prefers-color-scheme: dark) {
-  :root { --bg: #0a0d15; --surface: #121724; --faint: #0e1320; --fg: #e8ebf4; --muted: #8d96ab; --line: #232a3b;
-          --accent: #8c9bff; --accent-ink: #0a0d15; --accent-soft: #1b2347; --bad: #ff8d78; }
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #0d0d0c; --panel: #151514; --ink: #f1f0ea; --muted: #a09f96; --dim: #6b6a63;
+    --line: #2c2c29; --line-strong: #f1f0ea; --c1: #6b84ff; --c2: #ff6a35; --c3: #f1f0ea; --bad: #ff8c75; --dot: rgba(241, 240, 234, .13);
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0d0d0c; --panel: #151514; --ink: #f1f0ea; --muted: #a09f96; --dim: #6b6a63;
+  --line: #2c2c29; --line-strong: #f1f0ea; --c1: #6b84ff; --c2: #ff6a35; --c3: #f1f0ea; --bad: #ff8c75; --dot: rgba(241, 240, 234, .13);
 }
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 15px; line-height: 1.55;
-  padding: 20px max(16px, env(safe-area-inset-right)) 64px max(16px, env(safe-area-inset-left)); }
-.wrap { max-width: 920px; margin: 0 auto; display: flex; flex-direction: column; gap: 36px; }
-.num { font-family: var(--font-data); font-variant-numeric: tabular-nums; }
-.note { color: var(--muted); font-size: 0.86rem; margin: 0; }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.brand { display: flex; align-items: center; gap: 10px; }
-.brand svg { width: 34px; height: 30px; color: var(--fg); }
-.wordmark { font-family: var(--font-brand); font-weight: 800; font-size: 1.5rem; letter-spacing: 0.02em; line-height: 1; }
-.chip { font-size: 0.78rem; color: var(--muted); border: 1px solid var(--line); border-radius: 99px; padding: 4px 12px; background: var(--surface); }
-.hero h1 { font-family: var(--font-brand); font-size: clamp(2.1rem, 6vw, 3.4rem); line-height: 1.04; font-weight: 800; letter-spacing: -0.03em; margin: 0 0 12px; text-wrap: balance; }
-.hero h1 em { font-style: normal; color: var(--accent); }
-.hero p { margin: 0; color: var(--muted); max-width: 56ch; }
-section { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-h2 { font-size: 1.15rem; font-weight: 800; letter-spacing: -0.01em; margin: 0; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
-h2 .note { font-weight: 500; }
-.list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
-.sg { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 6px 14px; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px 18px; }
-.gl { width: 44px; height: 40px; color: var(--fg); }
-.who { min-width: 0; }
-.who b { display: block; font-weight: 800; overflow-wrap: anywhere; }
-.who .m { color: var(--accent); font-weight: 700; font-size: 0.95rem; }
-.who .s { color: var(--muted); font-size: 0.8rem; }
-.score { font-size: 1.9rem; font-weight: 700; line-height: 1; text-align: right; }
-.score small { font-size: 0.95rem; color: var(--muted); }
-.lvls { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; padding-top: 8px; }
-.lv { display: grid; gap: 5px; font-size: 0.78rem; color: var(--muted); }
-.lv div { display: flex; justify-content: space-between; gap: 6px; }
-.lv b { color: var(--fg); font-weight: 500; }
-.lv i { display: block; height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--accent) var(--w), var(--line) var(--w)); }
-.empty, .banner { padding: 18px; color: var(--muted); background: var(--surface); border: 1px dashed var(--line); border-radius: 14px; }
-.ref-list { display: flex; flex-direction: column; gap: 10px; }
-.ref-card { padding: 14px 18px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; }
-.ref-card b { display: block; }
-.ref-meta { color: var(--muted); font-size: .84rem; }
-.ref-stats { margin: 8px 0 0; padding-left: 18px; color: var(--muted); font-size: .84rem; }
-.banner.err { color: var(--bad); border-style: solid; }
-details { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px 18px; }
-details summary { cursor: pointer; font-weight: 600; }
-details ul { margin: 10px 0 0; padding-left: 18px; color: var(--muted); }
-.rep { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 0 18px; }
-.rep + .rep { margin-top: 10px; }
-.rep > summary { cursor: pointer; padding: 14px 0; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; list-style: none; }
+html { scroll-behavior: smooth; scroll-padding-top: 118px; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink); font-family: var(--f-ui); font-size: 15px; line-height: 1.55;
+  padding: 0 max(16px, env(safe-area-inset-right)) calc(96px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  overflow-x: hidden; -webkit-tap-highlight-color: transparent;
+}
+body::before { /* πλέγμα από τελείες, όπως τα όργανα μέτρησης */
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background-image: radial-gradient(var(--dot) 1px, transparent 1.2px); background-size: 22px 22px;
+  -webkit-mask-image: linear-gradient(to bottom, #000, transparent 70%); mask-image: linear-gradient(to bottom, #000, transparent 70%);
+}
+.wrap { max-width: 1040px; margin: 0 auto; }
+.num { font-family: var(--f-mono); font-variant-numeric: tabular-nums; }
+.dot-f { font-family: var(--f-dot); font-weight: 800; }
+.note { color: var(--muted); font-size: .84rem; margin: 0; }
+:focus-visible { outline: 2px solid var(--c1); outline-offset: 3px; }
+button { font: inherit; color: inherit; }
+
+/* ---------- πάνω μπάρα ---------- */
+.top { position: sticky; top: 0; z-index: 30; margin: 0 calc(-1 * max(16px, env(safe-area-inset-left)));
+  padding: calc(10px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 10px max(16px, env(safe-area-inset-left));
+  background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+.top-in { max-width: 1040px; margin: 0 auto; display: flex; align-items: center; gap: 14px; }
+.brand { display: flex; align-items: center; gap: 10px; margin-right: auto; }
+.brand svg { width: 34px; height: 32px; overflow: visible; color: var(--ink); }
+.wordmark { font-family: var(--f-dot); font-weight: 800; font-size: 1.55rem; letter-spacing: .14em; line-height: 1; }
+.pill { display: inline-flex; align-items: center; gap: 8px; font-family: var(--f-mono); font-size: .72rem; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px; background: var(--panel); white-space: nowrap; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dim); }
+.pill.live .dot { background: var(--c2); animation: blink 1.6s steps(2, jump-none) infinite; }
+.pill.busy .dot { background: var(--c1); animation: blink .7s steps(2, jump-none) infinite; }
+.pill.off .dot { background: var(--bad); }
+@keyframes blink { 50% { opacity: .25; } }
+.clock { font-family: var(--f-mono); font-size: .74rem; color: var(--muted); }
+.theme { cursor: pointer; width: 30px; height: 30px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); display: grid; place-content: center; }
+.theme svg { width: 15px; height: 15px; }
+
+/* ---------- hero ---------- */
+.hero { padding: 46px 0 6px; }
+.eyebrow { font-family: var(--f-mono); font-size: .7rem; letter-spacing: .2em; text-transform: uppercase; color: var(--muted); margin: 0 0 18px; display: flex; align-items: center; gap: 12px; }
+.eyebrow::before { content: ""; width: 9px; height: 9px; background: var(--c2); }
+.hero h1 { font-family: var(--f-ui); font-weight: 700; font-size: clamp(2.5rem, 9.2vw, 5.6rem); line-height: .98; letter-spacing: -.045em; margin: 0 0 22px; text-wrap: balance; }
+.hero h1 mark { background: linear-gradient(transparent 56%, var(--hl) 56% 94%, transparent 94%); color: var(--ink); padding: 0 .06em; -webkit-box-decoration-break: clone; box-decoration-break: clone; background-size: 0% 100%; background-repeat: no-repeat; animation: mark 1.1s .3s cubic-bezier(.2, .8, .2, 1) forwards; }
+@keyframes mark { to { background-size: 100% 100%; } }
+.hero p.lead { margin: 0; color: var(--muted); max-width: 62ch; font-size: 1.02rem; }
+.scope { position: relative; margin: 32px 0 0; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--panel); overflow: hidden; }
+.scope::before { content: "SIGNAL / 3 CH"; position: absolute; right: 12px; top: 10px; font-family: var(--f-mono); font-size: .6rem; letter-spacing: .18em; color: var(--dim); }
+.stage { position: relative; }
+.scope canvas { display: block; width: 100%; height: 240px; touch-action: pan-y; cursor: crosshair; }
+.lanes { position: absolute; left: 14px; top: 12px; display: flex; flex-direction: column; gap: 6px; font-family: var(--f-mono); font-size: .64rem; letter-spacing: .14em; text-transform: uppercase; pointer-events: none; }
+.lanes span { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+.lanes i { width: 16px; height: 3px; }
+.sync { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); font-family: var(--f-mono); font-size: .64rem; letter-spacing: .2em; background: var(--hl); color: var(--hl-ink); padding: 3px 10px; opacity: 0; transition: opacity .35s; pointer-events: none; font-weight: 600; }
+.sync.on { opacity: 1; }
+.kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px solid var(--line-strong); }
+.kpi { padding: 14px 16px 12px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.kpi + .kpi { border-left: 1px solid var(--line); }
+.kpi b { font-family: var(--f-dot); font-weight: 800; font-size: clamp(2rem, 6vw, 3rem); line-height: 1; }
+.kpi span { font-family: var(--f-mono); font-size: .64rem; color: var(--muted); letter-spacing: .14em; text-transform: uppercase; }
+.kpi:nth-child(2) b { color: var(--c1); } .kpi:nth-child(3) b { color: var(--c2); }
+
+/* ---------- πρόταση της ημέρας (μόνιμο μπάνερ) ---------- */
+.pin { margin-top: 18px; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--panel); box-shadow: 6px 6px 0 var(--hl); }
+.pin-h { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 16px; border-bottom: 1px solid var(--line); font-family: var(--f-mono); font-size: .66rem; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
+.pin-h b { color: var(--ink); font-weight: 600; }
+.pin-h .sv { margin-left: auto; background: var(--ink); color: var(--bg); padding: 2px 8px; letter-spacing: .1em; }
+.pin-b { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+.pin-i { padding: 14px 16px; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 14px; align-items: center; }
+.pin-i + .pin-i { border-left: 1px solid var(--line); }
+.pin-i .big { font-family: var(--f-dot); font-weight: 800; font-size: 2.6rem; line-height: 1; grid-row: span 3; }
+.pin-i .big small { font-size: 1.1rem; color: var(--muted); }
+.pin-i .kind { font-family: var(--f-mono); font-size: .62rem; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
+.pin-i .teams { font-size: 1rem; }
+.pin-e { padding: 14px 16px; color: var(--muted); font-size: .9rem; }
+@media (max-width: 600px) { .pin-i + .pin-i { border-left: 0; border-top: 1px solid var(--line); } }
+
+/* ---------- πλοήγηση ---------- */
+.nav { position: sticky; top: 56px; z-index: 20; margin: 26px calc(-1 * max(16px, env(safe-area-inset-left))) 0; padding: 0 max(16px, env(safe-area-inset-left)); background: color-mix(in srgb, var(--bg) 94%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+.nav-in { max-width: 1040px; margin: 0 auto; display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+.nav-in::-webkit-scrollbar { display: none; }
+.nav a { flex: none; color: var(--muted); text-decoration: none; font-size: .84rem; font-weight: 600; padding: 12px 14px; display: inline-flex; gap: 7px; align-items: center; border-bottom: 2px solid transparent; margin-bottom: -1px; transition: color .2s, border-color .2s; }
+.nav a em { font-style: normal; font-family: var(--f-mono); font-size: .68rem; color: var(--dim); }
+.nav a:hover { color: var(--ink); }
+.nav a.on { color: var(--ink); border-bottom-color: var(--ink); }
+.nav a.on em { color: var(--c2); }
+
+/* ---------- ενότητες ---------- */
+main { display: flex; flex-direction: column; gap: 64px; padding-top: 38px; }
+section { min-width: 0; }
+.sh { display: flex; align-items: baseline; gap: 14px; margin: 0 0 20px; padding-top: 12px; border-top: 2px solid var(--line-strong); flex-wrap: wrap; }
+.sh .no { font-family: var(--f-dot); font-weight: 800; font-size: 1.5rem; color: var(--c2); line-height: 1; }
+.sh h2 { font-weight: 700; font-size: clamp(1.3rem, 3.6vw, 1.8rem); letter-spacing: -.025em; margin: 0; }
+.sh .note { flex: 1 1 220px; }
+.grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr)); gap: 14px; }
+
+/* ---------- κάρτα σήματος ---------- */
+.card { position: relative; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); opacity: 0; transform: translateY(14px); transition: opacity .55s ease, transform .55s cubic-bezier(.2, .8, .2, 1), border-color .2s, box-shadow .2s; }
+.card.in { opacity: 1; transform: none; }
+.card:hover { border-color: var(--line-strong); box-shadow: 5px 5px 0 var(--ink); transform: translate(-2px, -2px); }
+.card.pick-on { border-color: var(--line-strong); box-shadow: 5px 5px 0 var(--hl); }
+.card-in { padding: 18px; display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 4px 18px; align-items: center; height: 100%; }
+.gauge { position: relative; width: 112px; height: 112px; }
+.gauge svg { width: 100%; height: 100%; overflow: visible; }
+.ring { fill: none; stroke-width: 6; }
+.ring.t { stroke: var(--line); }
+.ring.tick { stroke: var(--dim); stroke-width: 4; stroke-dasharray: .7 4.1; opacity: .7; }
+.ring.v { transform: rotate(-90deg); transform-origin: 60px 60px; stroke-dasharray: 0 100; transition: stroke-dasharray 1.1s cubic-bezier(.2, .8, .2, 1); }
+.card.in .ring.v { stroke-dasharray: var(--f) 100; }
+.r1 { stroke: var(--c1); } .r2 { stroke: var(--c2); } .r3 { stroke: var(--c3); }
+.ring.v.d2 { transition-delay: .12s; } .ring.v.d3 { transition-delay: .24s; }
+.mid { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; line-height: 1; }
+.mid b { font-family: var(--f-dot); font-weight: 800; font-size: 1.7rem; }
+.mid b small { font-size: .9rem; color: var(--muted); }
+.mid span { font-family: var(--f-mono); font-size: .52rem; letter-spacing: .16em; color: var(--muted); text-transform: uppercase; margin-top: 5px; }
+.info { min-width: 0; display: flex; flex-direction: column; gap: 7px; }
+.tag { font-family: var(--f-mono); font-size: .66rem; letter-spacing: .1em; color: var(--muted); text-transform: uppercase; display: flex; gap: 8px; flex-wrap: wrap; }
+.tag b { color: var(--ink); font-weight: 600; }
+.teams { font-weight: 700; font-size: 1.1rem; line-height: 1.22; letter-spacing: -.01em; overflow-wrap: anywhere; margin: 0; }
+.mk { align-self: flex-start; font-weight: 700; font-size: .84rem; padding: 4px 10px; border-radius: 3px; background: var(--hl); color: var(--hl-ink); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .75); }
+.mk.draw { background: var(--ink); color: var(--bg); box-shadow: none; }
+.mk.near { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.legend { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; margin-top: 14px; border-top: 1px solid var(--line); }
+.lg { padding: 10px 10px 0 0; min-width: 0; }
+.lg + .lg { padding-left: 12px; border-left: 1px solid var(--line); }
+.lg span { display: flex; align-items: center; gap: 7px; font-family: var(--f-mono); font-size: .6rem; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.lg span::before { content: ""; width: 8px; height: 8px; background: var(--k); flex: none; }
+.lg b { display: block; font-family: var(--f-mono); font-weight: 500; font-size: 1.12rem; margin-top: 3px; }
+.lg small { color: var(--dim); font-family: var(--f-mono); font-size: .66rem; }
+.alert { grid-column: 1 / -1; margin-top: 12px; padding: 9px 12px; border-radius: 3px; font-size: .82rem; font-weight: 600; background: color-mix(in srgb, var(--hl) 30%, transparent); box-shadow: inset 3px 0 0 var(--hl); }
+.add { grid-column: 1 / -1; margin-top: 12px; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.add button { cursor: pointer; border: 1px solid var(--line-strong); background: transparent; border-radius: 3px; padding: 6px 12px; font-size: .78rem; font-weight: 600; transition: .15s; }
+.add button:hover { background: var(--ink); color: var(--bg); }
+.pick-on .add button { background: var(--ink); color: var(--bg); }
+
+.empty, .banner { padding: 22px; color: var(--muted); border: 1px dashed var(--dim); border-radius: 4px; background: var(--panel); }
+.banner { margin-top: 20px; }
+.banner.err { color: var(--bad); border-style: solid; border-color: var(--bad); }
+.standby { display: flex; gap: 16px; align-items: center; }
+.standby .bars { display: flex; align-items: flex-end; gap: 4px; height: 30px; flex: none; }
+.standby .bars i { width: 5px; background: var(--ink); animation: eq 1.1s steps(6, end) infinite; }
+.standby .bars i:nth-child(2) { animation-delay: .12s; background: var(--c1); } .standby .bars i:nth-child(3) { animation-delay: .24s; background: var(--c2); } .standby .bars i:nth-child(4) { animation-delay: .36s; } .standby .bars i:nth-child(5) { animation-delay: .48s; background: var(--c1); }
+@keyframes eq { 0%, 100% { height: 18%; } 50% { height: 100%; } }
+
+/* ---------- αγώνες ημέρας ---------- */
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 0; list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); border-left: 1px solid var(--line); }
+.tile { border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 10px 12px; background: var(--panel); display: flex; gap: 12px; align-items: baseline; min-width: 0; }
+.tile .tm { font-family: var(--f-mono); font-size: .8rem; color: var(--c2); flex: none; font-weight: 600; }
+.tile div { min-width: 0; } .tile b { display: block; font-size: .86rem; font-weight: 600; overflow-wrap: anywhere; line-height: 1.3; }
+.tile small { color: var(--muted); font-size: .7rem; font-family: var(--f-mono); }
+
+/* ---------- προ-αγωνιστικό ---------- */
+.rep { border: 1px solid var(--line); border-radius: 4px; background: var(--panel); margin-bottom: 10px; }
+.rep[open] { border-color: var(--line-strong); }
+.rep > summary { cursor: pointer; padding: 15px 18px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; list-style: none; }
 .rep > summary::-webkit-details-marker { display: none; }
-.rep > summary b { font-weight: 800; }
-.rep > summary .s { color: var(--muted); font-size: 0.8rem; }
-.rep > summary .fl { margin-left: auto; font-size: 0.78rem; color: var(--accent); font-weight: 700; }
-.rep .body { padding: 0 0 16px; display: flex; flex-direction: column; gap: 14px; }
-.flags { margin: 0; padding-left: 18px; color: var(--accent); font-weight: 600; font-size: 0.9rem; }
-.st { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
-.st td { padding: 7px 4px; border-bottom: 1px solid var(--line); }
-.st td:first-child, .st td:last-child { width: 22%; font-family: var(--font-data); font-variant-numeric: tabular-nums; font-weight: 500; }
-.st td:last-child { text-align: right; }
-.st td:nth-child(2) { text-align: center; color: var(--muted); }
-.st .hi { font-weight: 700; }
-.st .hi span { background: var(--accent-soft); color: var(--accent); border-radius: 99px; padding: 2px 10px; }
-.refbox { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; font-size: 0.9rem; display: flex; flex-direction: column; gap: 6px; }
-.refbox b { font-weight: 800; }
-.refgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px 14px; }
-.refgrid div { display: flex; flex-direction: column; font-size: 0.78rem; color: var(--muted); }
-.refgrid strong { color: var(--fg); font-size: 1rem; font-family: var(--font-data); font-weight: 700; }
-@media (max-width: 560px) { .sg { padding: 14px; } .lvls { gap: 8px; } .lv div { flex-direction: column; gap: 0; } }
+.rep > summary::after { content: "+"; margin-left: auto; font-family: var(--f-mono); color: var(--muted); font-size: 1.3rem; line-height: 1; transition: transform .25s; }
+.rep[open] > summary::after { transform: rotate(45deg); color: var(--c2); }
+.rep > summary b { font-weight: 700; }
+.rep > summary .s { color: var(--muted); font-size: .72rem; font-family: var(--f-mono); }
+.rep > summary .fl { font-size: .68rem; font-family: var(--f-mono); background: var(--hl); color: var(--hl-ink); padding: 2px 8px; font-weight: 600; }
+.rep .body { padding: 2px 18px 18px; display: flex; flex-direction: column; gap: 14px; }
+.flags { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.flags li { font-size: .88rem; font-weight: 600; padding: 8px 12px; background: color-mix(in srgb, var(--hl) 28%, transparent); box-shadow: inset 3px 0 0 var(--hl); }
+.refbox { font-size: .88rem; padding: 10px 14px; border: 1px solid var(--line); border-radius: 3px; }
+.vs { display: flex; justify-content: space-between; gap: 10px; font-weight: 700; font-size: .86rem; }
+.vs span:first-child { color: var(--c1); } .vs span:last-child { color: var(--c2); text-align: right; }
+.cmp { display: flex; flex-direction: column; gap: 9px; }
+.row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1fr); gap: 10px; align-items: center; font-size: .82rem; }
+.row .lab { text-align: center; color: var(--muted); font-size: .72rem; line-height: 1.25; }
+.row .v { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.row .v b { font-family: var(--f-mono); font-weight: 500; font-size: .88rem; min-width: 3ch; }
+.row .v.h { flex-direction: row-reverse; } .row .v.a b { text-align: right; order: 2; }
+.row .bar { flex: 1; height: 6px; background: var(--line); display: flex; }
+.row .v.h .bar { justify-content: flex-end; }
+.row .bar i { display: block; height: 100%; width: 0; transition: width .9s cubic-bezier(.2, .8, .2, 1); }
+.row .v.h i { background: var(--c1); } .row .v.a i { background: var(--c2); }
+.row .hi b { color: var(--ink); font-weight: 600; } .row .lo b { color: var(--muted); }
+.rep[open] .row .bar i { width: var(--w); }
+
+/* ---------- διαιτητές ---------- */
+.refs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 10px; }
+.ref-card { border: 1px solid var(--line); border-radius: 4px; padding: 14px 16px; background: var(--panel); display: flex; flex-direction: column; gap: 3px; }
+.ref-card b { font-size: .9rem; } .ref-card .who { color: var(--c1); font-weight: 700; }
+.ref-meta { color: var(--muted); font-size: .78rem; }
+.ref-stats { margin: 6px 0 0; padding-left: 16px; color: var(--muted); font-size: .8rem; }
+details.x { border: 1px solid var(--line); border-radius: 4px; padding: 10px 16px; margin-top: 14px; background: var(--panel); }
+details.x summary { cursor: pointer; font-weight: 600; font-size: .88rem; }
+details.x ul { margin: 10px 0 0; padding-left: 18px; color: var(--muted); font-size: .84rem; }
+.foot { margin-top: 56px; padding-top: 16px; border-top: 2px solid var(--line-strong); display: flex; flex-direction: column; gap: 6px; }
+
+/* ---------- κουπόνι ---------- */
+.slipbar { position: fixed; z-index: 40; left: 50%; transform: translate(-50%, 160%); bottom: calc(14px + env(safe-area-inset-bottom)); transition: transform .4s cubic-bezier(.2, .8, .2, 1);
+  display: flex; align-items: center; gap: 12px; padding: 9px 16px 9px 10px; border-radius: 4px; background: var(--ink); color: var(--bg); cursor: pointer; box-shadow: 5px 5px 0 var(--hl); }
+.slipbar.show { transform: translate(-50%, 0); }
+.slipbar b { font-weight: 700; font-size: .9rem; }
+.slipbar .n { background: var(--hl); color: var(--hl-ink); font-family: var(--f-dot); font-weight: 800; min-width: 30px; height: 30px; display: grid; place-content: center; font-size: 1.2rem; border-radius: 2px; }
+.slipbar .note { color: inherit; opacity: .65; }
+.sheet { position: fixed; z-index: 50; inset: 0; display: none; }
+.sheet.open { display: block; }
+.sheet .bg { position: absolute; inset: 0; background: rgba(8, 8, 7, .55); }
+.sheet .pane { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); width: min(560px, 100%); max-height: 86vh; overflow: auto; border: 1px solid var(--line-strong); border-bottom: 0; border-radius: 6px 6px 0 0; background: var(--panel); padding: 22px 20px calc(22px + env(safe-area-inset-bottom)); animation: up .35s cubic-bezier(.2, .8, .2, 1); }
+@keyframes up { from { transform: translate(-50%, 40px); opacity: 0; } }
+.pane h3 { font-weight: 700; margin: 0 0 4px; font-size: 1.3rem; letter-spacing: -.02em; }
+.slip-i { display: flex; gap: 12px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.slip-i div { flex: 1; min-width: 0; } .slip-i b { display: block; font-size: .92rem; overflow-wrap: anywhere; } .slip-i span { font-size: .76rem; color: var(--muted); font-family: var(--f-mono); }
+.slip-i .mkt { font-weight: 700; font-size: .84rem; text-align: right; font-family: var(--f-ui); color: var(--ink); background: var(--hl); color: var(--hl-ink); padding: 2px 8px; flex: none; }
+.slip-i .x { flex: none; width: 28px; height: 28px; border: 1px solid var(--line); background: none; cursor: pointer; color: var(--muted); border-radius: 3px; }
+.pane .acts { display: flex; gap: 10px; margin-top: 18px; }
+.btn { flex: 1; cursor: pointer; border-radius: 3px; padding: 12px 16px; font-weight: 700; border: 1px solid var(--line-strong); background: transparent; }
+.btn.go { background: var(--ink); color: var(--bg); }
+
+@media (max-width: 600px) {
+  .card-in { grid-template-columns: 92px minmax(0, 1fr); padding: 15px; gap: 4px 14px; }
+  .gauge { width: 92px; height: 92px; } .mid b { font-size: 1.3rem; }
+  .lg { padding-right: 6px; } .lg + .lg { padding-left: 8px; } .lg b { font-size: .98rem; }
+  .kpi { padding: 12px 10px 10px; } .clock { display: none; }
+  .scope canvas { height: 200px; } .lanes { font-size: .56rem; } .scope::before { display: none; }
+  .row { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr); gap: 6px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition-duration: .01ms !important; }
+  html { scroll-behavior: auto; }
+  .card { opacity: 1; transform: none; } .hero h1 mark { background-size: 100% 100%; }
+}
 </style>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
-  <clipPath id="tc1"><circle cx="24" cy="22" r="16"/></clipPath>
-  <clipPath id="tc2"><circle cx="40" cy="22" r="16"/></clipPath>
   <symbol id="tri" viewBox="6 4 52 50">
-    <g clip-path="url(#tc1)"><g clip-path="url(#tc2)"><circle cx="32" cy="36" r="16" style="fill:var(--accent)"/></g></g>
-    <g fill="none" stroke="currentColor" stroke-width="2"><circle cx="24" cy="22" r="16"/><circle cx="40" cy="22" r="16"/><circle cx="32" cy="36" r="16"/></g>
+    <circle cx="24" cy="22" r="16" fill="none" stroke="var(--c1)" stroke-width="3"/>
+    <circle cx="40" cy="22" r="16" fill="none" stroke="var(--c2)" stroke-width="3"/>
+    <circle cx="32" cy="36" r="16" fill="none" stroke="currentColor" stroke-width="3"/>
+    <circle cx="32" cy="27" r="4" fill="var(--hl)" stroke="currentColor" stroke-width="1.4"/>
   </symbol>
 </defs></svg>
 
+<header class="top"><div class="top-in">
+  <div class="brand"><svg viewBox="6 4 52 50" aria-hidden="true"><use href="#tri"/></svg><span class="wordmark">TRINE</span></div>
+  <span class="clock" id="clock" aria-hidden="true"></span>
+  <span class="pill" id="pill"><span class="dot"></span><span id="status">Φόρτωση…</span></span>
+  <button class="theme" id="theme" type="button" aria-label="Αλλαγή θέματος"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 2a6 6 0 0 0 0 12z" fill="currentColor"/></svg></button>
+</div></header>
+
 <div class="wrap">
-  <div class="top">
-    <div class="brand"><svg viewBox="6 4 52 50" aria-hidden="true"><use href="#tri"/></svg><span class="wordmark">TRINE</span></div>
-    <span class="chip" id="status">Φόρτωση…</span>
-  </div>
   <div class="hero">
-    <h1>Τρία επίπεδα.<br><em>Μία συμφωνία.</em></h1>
-    <p>Προτείνω μόνο όταν το πλήρες ιστορικό, η τρέχουσα σεζόν και η φόρμα των 7 αγώνων δείχνουν στην ίδια κατεύθυνση. Οι προτάσεις υπολογίζονται μόνες τους κάθε πρωί, για Α' εθνικές και ευρωπαϊκές διοργανώσεις.</p>
+    <p class="eyebrow">Αυτόματη προ-αγωνιστική ανάλυση</p>
+    <h1>Τρία επίπεδα.<br><mark>Μία συμφωνία.</mark></h1>
+    <p class="lead">Προτείνω μόνο όταν το πλήρες ιστορικό, η τρέχουσα σεζόν και η φόρμα των 7 αγώνων δείχνουν προς την ίδια κατεύθυνση. Οι προτάσεις υπολογίζονται μόνες τους κάθε πρωί, για εθνικές κατηγορίες και ευρωπαϊκές διοργανώσεις.</p>
+    <div class="scope">
+      <div class="stage"><canvas id="scope" aria-label="Διακοσμητική απεικόνιση τριών κυμάτων που συγκλίνουν σε ένα. Πέρνα το δείκτη από πάνω για να τα ενώσεις."></canvas>
+      <div class="lanes"><span><i style="background:var(--c1)"></i>Ιστορικό</span><span><i style="background:var(--c2)"></i>Σεζόν</span><span><i style="background:var(--c3)"></i>Φόρμα</span></div>
+      <div class="sync" id="sync">ΣΥΜΦΩΝΙΑ</div></div>
+      <div class="kpis">
+        <div class="kpi"><b id="k-fx">–</b><span>Αγώνες</span></div>
+        <div class="kpi"><b id="k-ippo">–</b><span>Ιππο</span></div>
+        <div class="kpi"><b id="k-book">–</b><span>Book</span></div>
+        <div class="kpi"><b id="k-near">–</b><span>Σχεδόν</span></div>
+      </div>
+    </div>
   </div>
+  <section class="pin" id="pin" hidden aria-label="Πρόταση της ημέρας"></section>
   <div id="banner"></div>
-  <section>
-    <h2>Αγώνες ημέρας <span class="note">όλοι οι πραγματικοί αγώνες που επέστρεψε η πηγή</span></h2>
-    <div id="matches"></div>
-  </section>
-  <section>
-    <h2>Ιππο alert <span class="note">μία πρόταση ανά παιχνίδι, έως 7</span></h2>
-    <div id="ippo"></div>
-  </section>
-  <section>
-    <h2>Book alert <span class="note">ισοπαλίες, έως 7</span></h2>
-    <div id="book"></div>
-  </section>
-  <section><h2>Σχεδόν πρόταση <span class="note">δεν είναι προτάσεις: λείπει ένα επίπεδο</span></h2><div id="near"></div></section>
-  <section><h2>Προ-αγωνιστικό δελτίο <span class="note">κύρια πρωταθλήματα: στατιστικά ομάδων</span></h2><div id="reports"></div></section>
-  <section><h2>Διαιτητές <span class="note">διορισμοί και διαθέσιμα στατιστικά</span></h2><div id="referees"><div class="empty">Φόρτωση στοιχείων διαιτητών…</div></div></section>
-  <div id="extra"></div>
-  <p class="note">Τεκμηριωμένες επιλογές, όχι εγγυημένες. Οι αποδόσεις περιέχουν ήδη μεγάλο μέρος αυτών των δεδομένων. Το ιστορικό μεταξύ δύο ομάδων προέρχεται μόνο από αγώνες πρωταθλήματος.</p>
+
+  <nav class="nav" aria-label="Ενότητες"><div class="nav-in" id="nav">
+    <a href="#s-ippo">Ιππο <em id="n-ippo">0</em></a>
+    <a href="#s-book">Book <em id="n-book">0</em></a>
+    <a href="#s-near">Σχεδόν <em id="n-near">0</em></a>
+    <a href="#s-rep">Δελτίο <em id="n-rep">0</em></a>
+    <a href="#s-ref">Διαιτητές</a>
+    <a href="#s-m">Αγώνες <em id="n-m">0</em></a>
+  </div></nav>
+
+  <main>
+    <section id="s-ippo"><div class="sh"><span class="no">01</span><h2>Ιππο alert</h2><span class="note">μία πρόταση ανά παιχνίδι, έως 7</span></div><div id="ippo"></div></section>
+    <section id="s-book"><div class="sh"><span class="no">02</span><h2>Book alert</h2><span class="note">ισοπαλίες, έως 7</span></div><div id="book"></div></section>
+    <section id="s-near"><div class="sh"><span class="no">03</span><h2>Σχεδόν πρόταση</h2><span class="note">δεν είναι προτάσεις: λείπει ένα επίπεδο</span></div><div id="near"></div></section>
+    <section id="s-rep"><div class="sh"><span class="no">04</span><h2>Προ-αγωνιστικό δελτίο</h2><span class="note">κύρια πρωταθλήματα: στατιστικά ομάδων</span></div><div id="reports"></div></section>
+    <section id="s-ref"><div class="sh"><span class="no">05</span><h2>Διαιτητές</h2><span class="note">διορισμοί και διαθέσιμα στατιστικά</span></div><div id="referees"><div class="empty">Φόρτωση στοιχείων διαιτητών…</div></div></section>
+    <section id="s-m"><div class="sh"><span class="no">06</span><h2>Αγώνες ημέρας</h2><span class="note">όλοι οι πραγματικοί αγώνες που επέστρεψε η πηγή</span></div><div id="matches"></div></section>
+    <div id="extra"></div>
+  </main>
+  <div class="foot">
+    <p class="note">Τεκμηριωμένες επιλογές, όχι εγγυημένες. Οι αποδόσεις περιέχουν ήδη μεγάλο μέρος αυτών των δεδομένων. Το ιστορικό μεταξύ δύο ομάδων προέρχεται μόνο από αγώνες πρωταθλήματος.</p>
+    <p class="note">Τα κύματα στην κορυφή είναι διακοσμητικά. Όλοι οι αριθμοί στις κάρτες είναι πραγματικά δεδομένα και δεν συμπληρώνονται όταν λείπουν.</p>
+  </div>
 </div>
+
+<div class="slipbar" id="slipbar" role="button" tabindex="0" aria-label="Άνοιγμα κουπονιού"><span class="n" id="slipn">0</span><b>Κουπόνι ημέρας</b><span class="note">άνοιγμα ↑</span></div>
+<div class="sheet" id="sheet"><div class="bg" id="sheetbg"></div><div class="pane" role="dialog" aria-label="Κουπόνι ημέρας">
+  <h3>Κουπόνι ημέρας</h3><p class="note">Οι επιλογές σου από τα alerts. Αντιγράφεται ως κείμενο, χωρίς αποδόσεις.</p>
+  <div id="slipitems"></div>
+  <div class="acts"><button class="btn" id="slipclear" type="button">Καθαρισμός</button><button class="btn go" id="slipcopy" type="button">Αντιγραφή</button></div>
+</div></div>
 
 <script>
 (function () {
@@ -134,33 +337,131 @@ details ul { margin: 10px 0 0; padding-left: 18px; color: var(--muted); }
     "mex.1": "Μεξικό", "nor.1": "Νορβηγία", "pol.1": "Πολωνία", "rou.1": "Ρουμανία", "rus.1": "Ρωσία", "swe.1": "Σουηδία",
     "sui.1": "Ελβετία", "usa.1": "ΗΠΑ", "col.1": "Κολομβία", "chi.1": "Χιλή", "uru.1": "Ουρουγουάη", "ecu.1": "Ισημερινός", "par.1": "Παραγουάη", "per.1": "Περού", "ven.1": "Βενεζουέλα", "bol.1": "Βολιβία", "hon.1": "Ονδούρα", "crc.1": "Κόστα Ρίκα", "gua.1": "Γουατεμάλα", "slv.1": "Ελ Σαλβαδόρ", "chn.1": "Κίνα", "aus.1": "Αυστραλία", "ksa.1": "Σαουδική Αραβία", "ind.1": "Ινδία", "rsa.1": "Νότια Αφρική", "eng.2": "Αγγλία Β'", "esp.2": "Ισπανία Β'", "ger.2": "Γερμανία Β'", "ita.2": "Ιταλία Β'", "fra.2": "Γαλλία Β'", "ned.2": "Ολλανδία Β'", "sco.2": "Σκωτία Β'", "bra.2": "Βραζιλία Β'", "arg.2": "Αργεντινή Β'", "uru.2": "Ουρουγουάη Β'", "mex.2": "Μεξικό Β'", "usa.usl.1": "ΗΠΑ Β' (USL)", "ind.2": "Ινδία Β'", "uefa.champions": "Champions League", "uefa.europa": "Europa League", "uefa.europa.conf": "Conference League" };
   var LEVELS = ["Ιστορικό", "Σεζόν", "Φόρμα"];
+  function $(id) { return document.getElementById(id); }
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
   function pct(p) { return Math.round(p * 100) + "%"; }
   function time(iso) {
     if (!iso) return "";
     try { return new Intl.DateTimeFormat("el-GR", { timeZone: "Europe/Athens", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(iso)); } catch (e) { return ""; }
   }
-  function renderMatches(items) {
-    if (!items.length) return '<div class="empty">Η πηγή δεδομένων δεν επέστρεψε αγώνες για τις σημερινές διοργανώσεις.</div>';
-    return '<ul class="list">' + items.map(function (x) {
-      var t = time(x.kickoff);
-      return '<li class="sg"><div class="who"><b>' + esc(x.home) + ' – ' + esc(x.away) + '</b><span class="s">' + esc(LG[x.league] || x.league) + (t ? ' · ' + t : '') + '</span></div></li>';
-    }).join('') + '</ul>';
+  function tick() {
+    try { $("clock").textContent = new Intl.DateTimeFormat("el-GR", { timeZone: "Europe/Athens", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).format(new Date()) + " ΑΘΗΝΑ"; } catch (e) {}
+  }
+  tick(); setInterval(tick, 1000);
+
+  /* ---------- θέμα: αυτόματο → φωτεινό → σκοτεινό ---------- */
+  var root = document.documentElement;
+  try { var saved = localStorage.getItem("trine-theme"); if (saved === "light" || saved === "dark") root.setAttribute("data-theme", saved); } catch (e) {}
+  var onTheme = function () {};
+  $("theme").addEventListener("click", function () {
+    var cur = root.getAttribute("data-theme");
+    var dark = cur ? cur === "dark" : (window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches);
+    var next = dark ? "light" : "dark";
+    root.setAttribute("data-theme", next);
+    try { localStorage.setItem("trine-theme", next); } catch (e) {}
+    onTheme();
+  });
+  if (window.matchMedia) { try { matchMedia("(prefers-color-scheme: dark)").addEventListener("change", function () { onTheme(); }); } catch (e) {} }
+
+  /* ---------- κουπόνι ---------- */
+  var slip = {};
+  function slipKey(x) { return x.home + "|" + x.away + "|" + x.market; }
+  function renderSlip() {
+    var keys = Object.keys(slip), n = keys.length;
+    $("slipn").textContent = n;
+    $("slipbar").classList.toggle("show", n > 0);
+    $("slipitems").innerHTML = keys.map(function (k) {
+      var s = slip[k];
+      return '<div class="slip-i"><div><b>' + esc(s.teams) + "</b><span>" + esc(s.league) + (s.time ? " · " + s.time : "") + '</span></div><span class="mkt">' + esc(s.market) + '</span><button class="x" data-k="' + esc(k) + '" aria-label="Αφαίρεση" type="button">×</button></div>';
+    }).join("") || '<p class="note" style="padding:14px 0">Το κουπόνι είναι άδειο.</p>';
+    if (!n) $("sheet").classList.remove("open");
+  }
+  function syncAddButtons() {
+    [].forEach.call(document.querySelectorAll("[data-add]"), function (b) {
+      var on = !!slip[b.getAttribute("data-add")];
+      b.textContent = on ? "✓ Στο κουπόνι" : "+ Στο κουπόνι";
+      b.closest(".card").classList.toggle("pick-on", on);
+    });
+  }
+  document.addEventListener("click", function (e) {
+    var t = e.target;
+    var add = t.closest && t.closest("[data-add]");
+    if (add) {
+      var card = add.closest(".card"), k = add.getAttribute("data-add");
+      if (slip[k]) delete slip[k];
+      else slip[k] = { teams: card.getAttribute("data-teams"), market: card.getAttribute("data-market"), league: card.getAttribute("data-league"), time: card.getAttribute("data-time") };
+      syncAddButtons(); renderSlip(); return;
+    }
+    var rm = t.closest && t.closest(".slip-i .x");
+    if (rm) { delete slip[rm.getAttribute("data-k")]; renderSlip(); syncAddButtons(); return; }
+    if (t.closest && t.closest("#slipbar")) { $("sheet").classList.add("open"); return; }
+    if (t.id === "sheetbg") $("sheet").classList.remove("open");
+  });
+  $("slipbar").addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("sheet").classList.add("open"); } });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") $("sheet").classList.remove("open"); });
+  $("slipclear").addEventListener("click", function () { slip = {}; renderSlip(); syncAddButtons(); });
+  $("slipcopy").addEventListener("click", function () {
+    var lines = Object.keys(slip).map(function (k) { var s = slip[k]; return s.teams + " — " + s.market + " (" + s.league + (s.time ? ", " + s.time : "") + ")"; });
+    var text = "Trine · κουπόνι ημέρας\n" + lines.join("\n"), btn = $("slipcopy");
+    function done(ok) { btn.textContent = ok ? "Αντιγράφηκε ✓" : "Αντέγραψέ το χειροκίνητα"; setTimeout(function () { btn.textContent = "Αντιγραφή"; }, 2200); }
+    try { navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(false); }); } catch (e) { done(false); }
+  });
+
+  /* ---------- κάρτες ---------- */
+  var R = [52, 43, 34], C = ["r1", "r2", "r3"];
+  function gauge(levels, isDraw, center) {
+    var s = '<div class="gauge"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="ring tick" cx="60" cy="60" r="58"/>';
+    for (var i = 0; i < 3; i++) s += '<circle class="ring t" cx="60" cy="60" r="' + R[i] + '"/>';
+    for (var j = 0; j < 3; j++) {
+      var p = levels[j];
+      if (p == null) continue;
+      var f = Math.max(2, Math.min(100, Math.round(p * (isDraw ? 200 : 100))));
+      s += '<circle class="ring v ' + C[j] + " d" + (j + 1) + '" cx="60" cy="60" r="' + R[j] + '" pathLength="100" style="--f:' + f + '"/>';
+    }
+    return s + '</svg><div class="mid">' + center + "</div></div>";
+  }
+  function legend(levels, sample) {
+    var colors = ["var(--c1)", "var(--c2)", "var(--c3)"];
+    return '<div class="legend">' + levels.map(function (p, i) {
+      var n = sample ? [sample.h2h, sample.season, sample.form][i] : "";
+      return '<div class="lg" style="--k:' + colors[i] + '"><span>' + LEVELS[i] + "</span><b>" + (p == null ? "—" : pct(p)) + "</b>" + (n ? "<small>" + n + " αγ.</small>" : "") + "</div>";
+    }).join("") + "</div>";
+  }
+  function cardOpen(x, withSlip) {
+    var t = time(x.kickoff), lg = LG[x.league] || x.league;
+    var a = withSlip ? ' data-teams="' + esc(x.home + " – " + x.away) + '" data-market="' + esc(x.market) + '" data-league="' + esc(lg) + '" data-time="' + esc(t) + '"' : "";
+    var on = withSlip && slip[slipKey(x)];
+    return { open: '<li class="card' + (on ? " pick-on" : "") + '"' + a + '><div class="card-in">', t: t, lg: lg, on: on };
   }
   function list(items, isDraw) {
     if (!items.length) return '<div class="empty">Καμία πρόταση σήμερα. Κανένας αγώνας δεν συμφωνεί και στα τρία επίπεδα, και δεν συμπληρώνω με το ζόρι.</div>';
-    return '<ul class="list">' + items.map(function (x) {
-      var t = time(x.kickoff);
-      return '<li class="sg"><svg class="gl" viewBox="6 4 52 50" aria-hidden="true"><use href="#tri"/></svg>' +
-        '<div class="who"><b>' + esc(x.home) + " – " + esc(x.away) + '</b><span class="m">' + esc(x.market) + '</span> <span class="s">· ' + esc(LG[x.league] || x.league) + (t ? " · " + t : "") + "</span></div>" +
-        '<div class="score num">' + Math.round(x.score * 100) + "<small>%</small></div>" +
-        (x.streakNote ? '<div class="note" style="grid-column:1/-1;color:var(--accent);font-weight:700">Προσοχή: ' + esc(x.streakNote) + "</div>" : "") +
-        '<div class="lvls">' + x.levels.map(function (p, i) {
-          var n = x.sample ? [x.sample.h2h, x.sample.season, x.sample.form][i] : "";
-          return '<div class="lv"><div><span>' + LEVELS[i] + (n ? " (" + n + ")" : "") + '</span><b class="num">' + (p == null ? "—" : pct(p)) + '</b></div><i style="--w:' + (p == null ? 0 : Math.round(p * (isDraw ? 200 : 100))) + '%"></i></div>';
-        }).join("") + "</div></li>";
+    return '<ul class="grid">' + items.map(function (x) {
+      var c = cardOpen(x, true), key = esc(slipKey(x));
+      return c.open + gauge(x.levels, isDraw, "<b>" + Math.round(x.score * 100) + "<small>%</small></b>") +
+        '<div class="info"><div class="tag"><b>' + esc(c.lg) + "</b>" + (c.t ? "<span>" + c.t + "</span>" : "") + '</div><p class="teams">' + esc(x.home) + " – " + esc(x.away) + '</p><span class="mk' + (isDraw ? " draw" : "") + '">' + esc(x.market) + "</span></div>" +
+        (x.streakNote ? '<div class="alert">Προσοχή: ' + esc(x.streakNote) + "</div>" : "") +
+        legend(x.levels, x.sample) +
+        '<div class="add"><span class="note">1 πρόταση / αγώνα</span><button type="button" data-add="' + key + '">' + (c.on ? "✓ Στο κουπόνι" : "+ Στο κουπόνι") + "</button></div></div></li>";
     }).join("") + "</ul>";
   }
+  function nearList(items) {
+    if (!items.length) return '<div class="empty">Κανένας αγώνας δεν έφτασε κοντά σε πρόταση.</div>';
+    return '<ul class="grid">' + items.map(function (x) {
+      var c = cardOpen(x, false);
+      return c.open + gauge(x.levels, false, "<b>" + x.passed + "<small>/" + x.of + "</small></b>") +
+        '<div class="info"><div class="tag"><b>' + esc(c.lg) + "</b>" + (c.t ? "<span>" + c.t + "</span>" : "") + '</div><p class="teams">' + esc(x.home) + " – " + esc(x.away) + '</p><span class="mk near">' + esc(x.market) + "</span></div>" +
+        legend(x.levels, null) + "</div></li>";
+    }).join("") + "</ul>";
+  }
+  function renderMatches(items) {
+    if (!items.length) return '<div class="empty">Η πηγή δεδομένων δεν επέστρεψε αγώνες για τις σημερινές διοργανώσεις.</div>';
+    return '<ul class="tiles">' + items.map(function (x) {
+      var t = time(x.kickoff);
+      return '<li class="tile"><span class="tm">' + (t || "--:--") + "</span><div><b>" + esc(x.home) + " – " + esc(x.away) + "</b><small>" + esc(LG[x.league] || x.league) + "</small></div></li>";
+    }).join("") + "</ul>";
+  }
+
+  /* ---------- προ-αγωνιστικό ---------- */
   var ROWS = [
     ["Παιχνίδια", "games"], ["Γκολ ενεργητικό", "goalsTotal"], ["Μ.Ο γκολ", "goalsFor"], ["Μ.Ο γκολ παθητικό", "goalsAgainst"],
     ["xGoals", "xg"], ["Μ.Ο σουτ στην εστία", "shotsOnTarget"], ["Μ.Ο σουτ εκτός εστίας", "shotsOffTarget"],
@@ -168,121 +469,247 @@ details ul { margin: 10px 0 0; padding-left: 18px; color: var(--muted); }
     ["Μηδέν παθητικό", "cleanSheets"], ["Μ.Ο φάουλ", "fouls"]
   ];
   function cell(v) { return v == null ? "—" : String(v); }
-  function statTable(h, a) {
-    return '<table class="st"><tbody>' + ROWS.map(function (r) {
-      var x = h[r[1]], y = a[r[1]], hx = "", hy = "";
-      if (r[1] !== "games" && x != null && y != null && x !== y) { if (x > y) hx = " hi"; else hy = " hi"; }
-      return '<tr><td class="' + hx.trim() + '">' + (hx ? "<span>" + cell(x) + "</span>" : cell(x)) + "</td><td>" + r[0] +
-        '</td><td class="' + hy.trim() + '">' + (hy ? "<span>" + cell(y) + "</span>" : cell(y)) + "</td></tr>";
-    }).join("") + "</tbody></table>";
+  function statTable(h, a, hn, an) {
+    return '<div class="vs"><span>' + esc(hn) + "</span><span>" + esc(an) + '</span></div><div class="cmp">' + ROWS.map(function (r) {
+      var x = h[r[1]], y = a[r[1]], hc = "", ac = "", wx = 0, wy = 0;
+      var nx = Number(x), ny = Number(y), ok = x != null && y != null && isFinite(nx) && isFinite(ny);
+      if (ok) { var m = Math.max(nx, ny) || 1; wx = Math.round(nx / m * 100); wy = Math.round(ny / m * 100); if (r[1] !== "games" && nx !== ny) { if (nx > ny) { hc = "hi"; ac = "lo"; } else { hc = "lo"; ac = "hi"; } } }
+      else { if (x != null && isFinite(nx)) wx = 100; if (y != null && isFinite(ny)) wy = 100; }
+      return '<div class="row"><div class="v h ' + hc + '"><b>' + cell(x) + '</b><div class="bar"><i style="--w:' + wx + '%"></i></div></div><div class="lab">' + r[0] +
+        '</div><div class="v a ' + ac + '"><b>' + cell(y) + '</b><div class="bar"><i style="--w:' + wy + '%"></i></div></div></div>';
+    }).join("") + "</div>";
   }
   function refLine(rf) {
-    if (!rf || rf.state !== "known") return '<p class="note">Διαιτητής: δεν έχει ανακοινωθεί ή δεν υπάρχει πηγή για αυτόν τον αγώνα.</p>';
+    if (!rf || rf.state !== "known") return '<div class="refbox note">Διαιτητής: δεν έχει ανακοινωθεί ή δεν υπάρχει πηγή για αυτόν τον αγώνα.</div>';
     var p = rf.profile;
-    return '<p class="note"><b>Διαιτητής: ' + esc(rf.name) + "</b>" + (p ? " · " + p.games + " αγώνες (3 έτη) · κίτρινες " + p.yellow + " · κόκκινες " + p.red + " · φάουλ " + p.fouls + " ανά αγώνα" : " · δεν υπάρχει ιστορικό στις δωρεάν πηγές") + "</p>";
+    return '<div class="refbox"><b>Διαιτητής: ' + esc(rf.name) + "</b>" + (p ? '<span class="note"> · ' + p.games + " αγώνες (3 έτη) · κίτρινες " + p.yellow + " · κόκκινες " + p.red + " · φάουλ " + p.fouls + " ανά αγώνα</span>" : '<span class="note"> · δεν υπάρχει ιστορικό στις δωρεάν πηγές</span>') + "</div>";
   }
-  function reports(list) {
-    if (!list || !list.length) return '<div class="empty">Δεν υπάρχουν σήμερα αγώνες κύριων πρωταθλημάτων με αρκετά δεδομένα.</div>';
-    return list.map(function (r) {
+  function reports(items) {
+    if (!items || !items.length) return '<div class="empty">Δεν υπάρχουν σήμερα αγώνες κύριων πρωταθλημάτων με αρκετά δεδομένα.</div>';
+    return items.map(function (r) {
       var t = time(r.kickoff);
       return '<details class="rep"><summary><b>' + esc(r.home) + " – " + esc(r.away) + '</b><span class="s">' + esc(LG[r.league] || r.league) + (t ? " · " + t : "") + "</span>" +
         (r.flags.length ? '<span class="fl">' + r.flags.length + (r.flags.length === 1 ? " ένδειξη" : " ενδείξεις") + "</span>" : "") + '</summary><div class="body">' +
         (r.flags.length ? '<ul class="flags">' + r.flags.map(function (f) { return "<li>" + esc(f) + "</li>"; }).join("") + "</ul>" : "") +
         '<p class="note">' + esc(r.home) + " (" + esc(r.homeStats.window) + ") · " + esc(r.away) + " (" + esc(r.awayStats.window) + ")</p>" +
-        refLine(r.referee) +
-        statTable(r.homeStats, r.awayStats) +
-        '<p class="note">Κατοχή και κερδισμένα πέναλτι δεν υπάρχουν στις δωρεάν πηγές. Το xGoals υπάρχει μόνο για πρόσφατες σεζόν.</p>' +
-        "</div></details>";
+        refLine(r.referee) + statTable(r.homeStats, r.awayStats, r.home, r.away) +
+        '<p class="note">Κατοχή και κερδισμένα πέναλτι δεν υπάρχουν στις δωρεάν πηγές. Το xGoals υπάρχει μόνο για πρόσφατες σεζόν.</p></div></details>';
     }).join("");
   }
-  function nearList(items) {
-    if (!items.length) return '<div class="empty">Κανένας αγώνας δεν έφτασε κοντά σε πρόταση.</div>';
-    return '<ul class="list">' + items.map(function (x) {
-      var t = time(x.kickoff);
-      var lv = x.levels.map(function (p, i) { return LEVELS[i] + " " + (p == null ? "—" : pct(p)); }).join(" · ");
-      return '<li class="sg"><svg class="gl" viewBox="6 4 52 50" aria-hidden="true"><use href="#tri"/></svg>' +
-        '<div class="who"><b>' + esc(x.home) + " – " + esc(x.away) + '</b><span class="m">' + esc(x.market) + '</span> <span class="s">· ' + esc(LG[x.league] || x.league) + (t ? " · " + t : "") + "</span></div>" +
-        '<div class="score num">' + x.passed + "/" + x.of + "<small> επίπεδα</small></div>" +
-        '<div class="note" style="grid-column:1/-1">' + esc(lv) + "</div></li>";
-    }).join("") + "</ul>";
-  }
+
+  /* ---------- διαιτητές (προαιρετική πηγή) ---------- */
   function renderReferees(data) {
-    var root = document.getElementById("referees");
-    if (data.status === "disabled") {
-      root.innerHTML = '<div class="empty">Η πηγή διαιτητών είναι απενεργοποιημένη.</div>';
-      return;
-    }
+    var box = $("referees");
+    if (data.status === "disabled") { box.innerHTML = '<div class="empty">Η ξεχωριστή πηγή διαιτητών είναι απενεργοποιημένη. Όταν υπάρχει ανακοινωμένος διαιτητής στα δεδομένα, φαίνεται μέσα στο προ-αγωνιστικό δελτίο.</div>'; return; }
     var rows = data.assignments || [];
-    if (!rows.length) {
-      root.innerHTML = '<div class="empty">Δεν βρέθηκαν διαθέσιμοι διορισμοί διαιτητών για τους αγώνες αυτής της ημέρας.</div>';
-      return;
-    }
-    root.innerHTML = '<div class="ref-list">' + rows.map(function (item) {
-      var referee = item.referee;
-      var heading = esc(item.home || "?") + " – " + esc(item.away || "?");
+    if (!rows.length) { box.innerHTML = '<div class="empty">Δεν βρέθηκαν διαθέσιμοι διορισμοί διαιτητών για τους αγώνες αυτής της ημέρας.</div>'; return; }
+    box.innerHTML = '<div class="refs">' + rows.map(function (item) {
+      var referee = item.referee, heading = esc(item.home || "?") + " – " + esc(item.away || "?");
       if (!referee) {
-        var reason = item.status === "ambiguous_match" ? "Αμφίβολη αντιστοίχιση αγώνα" :
-          item.status === "appointment_unavailable" ? "Δεν έχει δημοσιευτεί διορισμός" : "Δεν βρέθηκε διορισμός";
-        return '<article class="ref-card"><b>' + heading + '</b><span class="ref-meta">' + reason + '</span></article>';
+        var reason = item.status === "ambiguous_match" ? "Αμφίβολη αντιστοίχιση αγώνα" : item.status === "appointment_unavailable" ? "Δεν έχει δημοσιευτεί διορισμός" : "Δεν βρέθηκε διορισμός";
+        return '<article class="ref-card"><b>' + heading + '</b><span class="ref-meta">' + reason + "</span></article>";
       }
-      var stats = data.refereeStats && data.refereeStats[referee.id];
-      var competitions = stats && stats.competitions || [];
-      var detail = competitions.map(function (row) {
-        var values = [];
-        if (row.appearances != null) values.push("Αγώνες " + row.appearances);
-        if (row.yellowCards != null) values.push("Κίτρινες " + row.yellowCards);
-        if (row.redCards != null) values.push("Κόκκινες " + row.redCards);
-        if (row.yellowRedCards != null) values.push("Δεύτερες κίτρινες " + row.yellowRedCards);
-        if (row.penalties != null) values.push("Πέναλτι " + row.penalties);
-        return values.length ? '<li>' + esc(row.tournament || "Διοργάνωση") + ': ' + esc(values.join(" · ")) + '</li>' : "";
+      var stats = data.refereeStats && data.refereeStats[referee.id], comps = stats && stats.competitions || [];
+      var detail = comps.map(function (row) {
+        var v = [];
+        if (row.appearances != null) v.push("Αγώνες " + row.appearances);
+        if (row.yellowCards != null) v.push("Κίτρινες " + row.yellowCards);
+        if (row.redCards != null) v.push("Κόκκινες " + row.redCards);
+        if (row.yellowRedCards != null) v.push("Δεύτερες κίτρινες " + row.yellowRedCards);
+        if (row.penalties != null) v.push("Πέναλτι " + row.penalties);
+        return v.length ? "<li>" + esc(row.tournament || "Διοργάνωση") + ": " + esc(v.join(" · ")) + "</li>" : "";
       }).join("");
-      return '<article class="ref-card"><b>' + heading + '</b><span>' + esc(referee.name) + '</span>' +
-        '<span class="ref-meta">' + esc(referee.country || "Χώρα μη διαθέσιμη") + ' · Sofascore</span>' +
-        (detail ? '<ul class="ref-stats">' + detail + '</ul>' :
-          '<div class="ref-meta">Ο διορισμός βρέθηκε· δεν υπάρχουν διαθέσιμα στατιστικά καριέρας από την πηγή.</div>') +
-        '</article>';
-    }).join("") + '</div>';
+      return '<article class="ref-card"><b>' + heading + '</b><span class="who">' + esc(referee.name) + '</span><span class="ref-meta">' + esc(referee.country || "Χώρα μη διαθέσιμη") + " · Sofascore</span>" +
+        (detail ? '<ul class="ref-stats">' + detail + "</ul>" : '<span class="ref-meta">Ο διορισμός βρέθηκε· δεν υπάρχουν διαθέσιμα στατιστικά καριέρας.</span>') + "</article>";
+    }).join("") + "</div>";
   }
   function loadReferees(date) {
     fetch("/api/referees?date=" + encodeURIComponent(date), { cache: "no-store" })
-      .then(function (r) { return r.json().then(function (data) { if (!r.ok) throw new Error(data.error || data.message || "HTTP " + r.status); return data; }); })
+      .then(function (r) { return r.json().then(function (data) { if (!r.ok && data.status !== "disabled") throw new Error(data.error || data.message || "HTTP " + r.status); return data; }); })
       .then(renderReferees)
-      .catch(function () {
-        document.getElementById("referees").innerHTML = '<div class="empty">Τα στοιχεία διαιτητών δεν είναι διαθέσιμα αυτή τη στιγμή. Δεν συμπληρώνω κενά δεδομένα.</div>';
-      });
+      .catch(function () { $("referees").innerHTML = '<div class="empty">Τα στοιχεία διαιτητών δεν είναι διαθέσιμα αυτή τη στιγμή. Δεν συμπληρώνω κενά δεδομένα.</div>'; });
   }
-  var timer;
+
+  /* ---------- είσοδος καρτών κατά το scroll ---------- */
+  var io = ("IntersectionObserver" in window) ? new IntersectionObserver(function (es) {
+    es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } });
+  }, { threshold: .1 }) : null;
+  function reveal() {
+    [].forEach.call(document.querySelectorAll(".card:not(.in)"), function (el, i) {
+      el.style.transitionDelay = Math.min(i, 6) * 60 + "ms";
+      if (io) io.observe(el); else el.classList.add("in");
+    });
+  }
+  if ("IntersectionObserver" in window) {
+    var links = {};
+    [].forEach.call(document.querySelectorAll("#nav a"), function (a) { links[a.getAttribute("href").slice(1)] = a; });
+    var so = new IntersectionObserver(function (es) {
+      es.forEach(function (e) {
+        if (!e.isIntersecting) return;
+        Object.keys(links).forEach(function (k) { links[k].classList.toggle("on", k === e.target.id); });
+        var a = links[e.target.id]; if (a && a.scrollIntoView) { try { a.scrollIntoView({ inline: "center", block: "nearest" }); } catch (x) {} }
+      });
+    }, { rootMargin: "-30% 0px -60% 0px" });
+    [].forEach.call(document.querySelectorAll("main section"), function (s) { so.observe(s); });
+  }
+
+  /* ---------- το όργανο: τρία κύματα που συγκλίνουν ---------- */
+  (function scope() {
+    var cv = $("scope"), ctx = cv.getContext && cv.getContext("2d"), sync = $("sync");
+    if (!ctx) return;
+    var W = 0, H = 0, dpr = 1, px = -1, pull = 0, visible = true, col = {};
+    var reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    var P = [{ f: 2.1, s: 0.9, a: 0.34, ph: 0.0, h: 3.0 }, { f: 3.3, s: -1.1, a: 0.30, ph: 2.1, h: 1.7 }, { f: 4.6, s: 1.4, a: 0.26, ph: 4.2, h: 2.4 }];
+    function readColors() {
+      var cs = getComputedStyle(document.documentElement);
+      col = { c: [cs.getPropertyValue("--c1").trim(), cs.getPropertyValue("--c2").trim(), cs.getPropertyValue("--c3").trim()], hl: cs.getPropertyValue("--hl").trim(), line: cs.getPropertyValue("--line").trim(), dim: cs.getPropertyValue("--dim").trim(), ink: cs.getPropertyValue("--ink").trim() };
+    }
+    function size() {
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      W = cv.clientWidth; H = cv.clientHeight; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    function ss(x) { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); }
+    function y(k, x, t, c) {
+      var w = P[k], u = x / W * Math.PI * 2;
+      var own = Math.sin(u * w.f + t * w.s + w.ph) * w.a + Math.sin(u * w.f * w.h + t * w.s * 1.7) * w.a * 0.35;
+      var com = Math.sin(u * 3 + t * 0.8) * 0.28 + Math.sin(u * 7 - t * 1.3) * 0.07;
+      return (own + (com - own) * c) * H * 0.40;
+    }
+    function cAt(x, base) { var g = px >= 0 ? Math.exp(-Math.pow((x - px) / (W * 0.15), 2)) * pull : 0; return Math.max(base, g); }
+    function frame(ms) {
+      var t = ms / 1000, mid = H / 2 + 8;
+      ctx.clearRect(0, 0, W, H);
+      // πλέγμα οργάνου
+      ctx.lineWidth = 1; ctx.strokeStyle = col.line;
+      ctx.beginPath();
+      for (var gx = 0; gx <= W; gx += 40) { ctx.moveTo(gx + .5, 0); ctx.lineTo(gx + .5, H); }
+      for (var gy = mid % 40; gy <= H; gy += 40) { ctx.moveTo(0, gy + .5); ctx.lineTo(W, gy + .5); }
+      ctx.globalAlpha = .55; ctx.stroke(); ctx.globalAlpha = 1;
+      ctx.setLineDash([5, 5]); ctx.strokeStyle = col.dim; ctx.beginPath(); ctx.moveTo(0, mid + .5); ctx.lineTo(W, mid + .5); ctx.stroke(); ctx.setLineDash([]);
+
+      var base = reduce ? 0.7 : ss(0.5 + 0.62 * Math.sin(t * 0.55)), maxc = 0, x;
+      // μαρκαδόρος κάτω από τα σημεία συμφωνίας
+      ctx.lineCap = "butt"; ctx.strokeStyle = col.hl; ctx.lineWidth = 16; ctx.globalAlpha = .95;
+      var run = false; ctx.beginPath();
+      for (x = 0; x <= W; x += 3) {
+        var c0 = cAt(x, base); if (c0 > maxc) maxc = c0;
+        if (c0 < 0.88) { run = false; continue; }
+        var yy = mid + y(0, x, t, c0) * Math.pow(Math.sin(Math.PI * x / W), 0.7);
+        if (!run) { ctx.moveTo(x, yy); run = true; } else ctx.lineTo(x, yy);
+      }
+      ctx.stroke(); ctx.globalAlpha = 1;
+      // τα τρία κανάλια
+      ctx.lineJoin = "round"; ctx.lineWidth = 2;
+      for (var k = 0; k < 3; k++) {
+        ctx.strokeStyle = col.c[k]; ctx.beginPath();
+        for (x = 0; x <= W; x += 3) {
+          var env = Math.pow(Math.sin(Math.PI * x / W), 0.7);
+          var yv = mid + y(k, x, t, cAt(x, base)) * env;
+          if (x === 0) ctx.moveTo(x, yv); else ctx.lineTo(x, yv);
+        }
+        ctx.stroke();
+      }
+      // δείκτης
+      if (px >= 0 && pull > 0.02) { ctx.strokeStyle = col.ink; ctx.globalAlpha = Math.min(1, pull); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(px + .5, 0); ctx.lineTo(px + .5, H); ctx.stroke(); ctx.globalAlpha = 1; }
+      sync.classList.toggle("on", maxc > 0.9);
+    }
+    function loop(ms) {
+      if (visible && !document.hidden) { if (px < 0 && pull > 0) pull = Math.max(0, pull - 0.04); frame(ms); }
+      if (!reduce) requestAnimationFrame(loop);
+    }
+    function move(e) { var r = cv.getBoundingClientRect(); px = e.clientX - r.left; pull = Math.min(1, pull + 0.2); if (reduce) frame(8000); }
+    cv.addEventListener("pointermove", move); cv.addEventListener("pointerdown", move);
+    cv.addEventListener("pointerleave", function () { px = -1; });
+    cv.addEventListener("pointerup", function (e) { if (e.pointerType === "touch") px = -1; });
+    if ("IntersectionObserver" in window) new IntersectionObserver(function (es) { visible = es[0].isIntersecting; }).observe(cv);
+    window.addEventListener("resize", function () { size(); if (reduce) frame(8000); });
+    onTheme = function () { readColors(); if (reduce) frame(8000); };
+    readColors(); size();
+    if (reduce) frame(8000); else requestAnimationFrame(loop);
+  })();
+
+  /* ---------- δεδομένα + τοπική αποθήκευση ---------- */
+  var CACHE_KEY = "trine-last-v1";
+  function saveCache(d) {
+    try {
+      localStorage.setItem(CACHE_KEY, JSON.stringify({ date: d.date, fixtures: d.fixtures, matches: d.matches, ippoAlert: d.ippoAlert, bookAlert: d.bookAlert, nearMisses: d.nearMisses, reports: d.reports, unmatched: d.unmatched, savedAt: Date.now() }));
+    } catch (e) {}
+  }
+  function readCache() {
+    try {
+      var c = JSON.parse(localStorage.getItem(CACHE_KEY) || "null");
+      return c && c.date && Array.isArray(c.ippoAlert) && Array.isArray(c.bookAlert) ? c : null;
+    } catch (e) { return null; }
+  }
+  function setCount(id, n) { var el = $(id); if (el) el.textContent = n; }
+  function best(items) { return (items || []).slice().sort(function (a, b) { return b.score - a.score; })[0]; }
+  function pinItem(kind, x, isDraw) {
+    if (!x) return "";
+    var t = time(x.kickoff);
+    return '<div class="pin-i"><div class="big">' + Math.round(x.score * 100) + "<small>%</small></div><span class=\"kind\">" + kind + (t ? " · " + t : "") + '</span><p class="teams">' + esc(x.home) + " – " + esc(x.away) + '</p><span class="mk' + (isDraw ? " draw" : "") + '">' + esc(x.market) + "</span></div>";
+  }
+  function renderPin(d, cached) {
+    var el = $("pin"), i = best(d.ippoAlert), k = best(d.bookAlert);
+    el.hidden = false;
+    el.innerHTML = '<div class="pin-h"><span>Πρόταση της ημέρας</span><b class="num">' + esc(d.date) + "</b>" + (cached ? '<span class="sv">αποθηκευμένο</span>' : "") + "</div>" +
+      (i || k ? '<div class="pin-b">' + pinItem("Ιππο alert", i, false) + pinItem("Book alert", k, true) + "</div>"
+              : '<div class="pin-e">Καμία πρόταση. Κανένας αγώνας δεν συμφώνησε και στα τρία επίπεδα, και δεν συμπληρώνω με το ζόρι.</div>');
+  }
+  var timer, view = null;
+  function paint(d, cached) {
+    view = d;
+    $("matches").innerHTML = renderMatches(d.matches || []);
+    $("ippo").innerHTML = list(d.ippoAlert || [], false);
+    $("book").innerHTML = list(d.bookAlert || [], true);
+    $("reports").innerHTML = reports(d.reports);
+    $("near").innerHTML = nearList(d.nearMisses || []);
+    setCount("k-fx", d.fixtures || 0); setCount("k-ippo", (d.ippoAlert || []).length); setCount("k-book", (d.bookAlert || []).length); setCount("k-near", (d.nearMisses || []).length);
+    setCount("n-ippo", (d.ippoAlert || []).length); setCount("n-book", (d.bookAlert || []).length); setCount("n-near", (d.nearMisses || []).length);
+    setCount("n-rep", (d.reports || []).length); setCount("n-m", (d.matches || []).length);
+    renderPin(d, cached);
+    var extra = "";
+    if ((d.unmatched || []).length) extra += '<details class="x"><summary>Αγώνες που δεν αναλύθηκαν (' + d.unmatched.length + ")</summary><ul>" +
+      d.unmatched.map(function (u) { return "<li>" + esc(u.home) + " – " + esc(u.away) + " (δεν ταίριαξαν τα ονόματα των ομάδων)</li>"; }).join("") + "</ul></details>";
+    $("extra").innerHTML = extra;
+    reveal();
+  }
   function render(d) {
-    var st = document.getElementById("status"), banner = document.getElementById("banner");
-    var wait = 5 * 60 * 1000;
+    var st = $("status"), pill = $("pill"), banner = $("banner"), wait = 5 * 60 * 1000;
     if (d.status !== "ready") {
       st.textContent = d.running ? "Υπολογίζω…" : "Σε αναμονή";
-      banner.innerHTML = '<div class="banner' + (d.lastError ? " err" : "") + '">' +
-        (d.lastError ? "Η τελευταία εκτέλεση απέτυχε: " + esc(d.lastError) + " Θα ξαναδοκιμάσει μόνη της." : "Οι προτάσεις της ημέρας υπολογίζονται από τις 07:00 ώρα Ελλάδας. Η σελίδα ανανεώνεται μόνη της.") + "</div>";
-      document.getElementById("matches").innerHTML = ""; document.getElementById("ippo").innerHTML = ""; document.getElementById("book").innerHTML = "";
+      pill.className = "pill " + (d.running ? "busy" : (d.lastError ? "off" : ""));
+      var keep = view ? " Στο μεταξύ βλέπεις τις τελευταίες αποθηκευμένες προτάσεις (" + esc(view.date) + ")." : "";
+      banner.innerHTML = '<div class="banner' + (d.lastError ? " err" : "") + '"><div class="standby"><span class="bars"><i></i><i></i><i></i><i></i><i></i></span><span>' +
+        (d.lastError ? "Η τελευταία εκτέλεση απέτυχε: " + esc(d.lastError) + " Θα ξαναδοκιμάσει μόνη της." : "Οι νέες προτάσεις υπολογίζονται από τις 07:00 ώρα Ελλάδας. Η σελίδα ανανεώνεται μόνη της.") + keep + "</span></div></div>";
+      if (!view) { $("matches").innerHTML = ""; $("ippo").innerHTML = ""; $("book").innerHTML = ""; }
       wait = 15000;
+    } else if (view && d.date < view.date) {
+      wait = 5 * 60 * 1000; // ο server έχει παλιότερη μέρα από αυτή που ήδη δείχνουμε
     } else {
       var stale = d.date !== d.today;
       st.textContent = d.date + " · " + d.fixtures + " αγώνες";
-      banner.innerHTML = stale ? '<div class="banner">Οι προτάσεις που βλέπεις είναι της ' + esc(d.date) + '. Οι σημερινές θα εμφανιστούν μετά τις 07:00.</div>' : "";
-      document.getElementById("matches").innerHTML = renderMatches(d.matches || []);
-      document.getElementById("ippo").innerHTML = list(d.ippoAlert || [], false);
-      document.getElementById("book").innerHTML = list(d.bookAlert || [], true);
-      document.getElementById("reports").innerHTML = reports(d.reports);
-      document.getElementById("near").innerHTML = nearList(d.nearMisses || []);
+      pill.className = "pill live";
+      banner.innerHTML = stale ? '<div class="banner">Οι προτάσεις που βλέπεις είναι της ' + esc(d.date) + ". Οι σημερινές θα εμφανιστούν μετά τις 07:00.</div>" : "";
+      saveCache(d);
+      paint(d, false);
       loadReferees(d.date || d.today);
-      var extra = "";
-      if ((d.unmatched || []).length) extra += "<details><summary>Αγώνες που δεν αναλύθηκαν (" + d.unmatched.length + ")</summary><ul>" +
-        d.unmatched.map(function (u) { return "<li>" + esc(u.home) + " – " + esc(u.away) + " (δεν ταίριαξαν τα ονόματα των ομάδων)</li>"; }).join("") + "</ul></details>";
-      document.getElementById("extra").innerHTML = extra;
     }
     clearTimeout(timer); timer = setTimeout(load, wait);
   }
   function load() {
     fetch("/api/picks", { cache: "no-store" }).then(function (r) { return r.json(); }).then(render).catch(function () {
-      document.getElementById("status").textContent = "Χωρίς σύνδεση";
+      $("status").textContent = view ? "Χωρίς σύνδεση · αποθηκευμένα" : "Χωρίς σύνδεση"; $("pill").className = "pill off";
       clearTimeout(timer); timer = setTimeout(load, 30000);
     });
+  }
+  renderSlip();
+  // άμεση εμφάνιση της τελευταίας αποθηκευμένης ανάλυσης, πριν ξυπνήσει ο server
+  var cached = readCache();
+  if (cached) {
+    cached._cached = true;
+    $("status").textContent = "Αποθηκευμένο · " + cached.date; $("pill").className = "pill busy";
+    paint(cached, true);
   }
   load();
 })();
