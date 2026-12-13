@@ -433,12 +433,13 @@ details.x ul { margin: 10px 0 0; padding-left: 18px; color: var(--muted); font-s
     var on = withSlip && slip[slipKey(x)];
     return { open: '<li class="card' + (on ? " pick-on" : "") + '"' + a + '><div class="card-in">', t: t, lg: lg, on: on };
   }
+  function started(x) { return x.kickoff && Date.parse(x.kickoff) < Date.now() ? '<span style="color:var(--c2)">· ΞΕΚΙΝΗΣΕ</span>' : ""; }
   function list(items, isDraw) {
     if (!items.length) return '<div class="empty">Καμία πρόταση σήμερα. Κανένας αγώνας δεν συμφωνεί και στα τρία επίπεδα, και δεν συμπληρώνω με το ζόρι.</div>';
     return '<ul class="grid">' + items.map(function (x) {
       var c = cardOpen(x, true), key = esc(slipKey(x));
       return c.open + gauge(x.levels, isDraw, "<b>" + Math.round(x.score * 100) + "<small>%</small></b>") +
-        '<div class="info"><div class="tag"><b>' + esc(c.lg) + "</b>" + (c.t ? "<span>" + c.t + "</span>" : "") + '</div><p class="teams">' + esc(x.home) + " – " + esc(x.away) + '</p><span class="mk' + (isDraw ? " draw" : "") + '">' + esc(x.market) + "</span></div>" +
+        '<div class="info"><div class="tag"><b>' + esc(c.lg) + "</b>" + (c.t ? "<span>" + c.t + "</span>" : "") + started(x) + '</div><p class="teams">' + esc(x.home) + " – " + esc(x.away) + '</p><span class="mk' + (isDraw ? " draw" : "") + '">' + esc(x.market) + "</span></div>" +
         (x.streakNote ? '<div class="alert">Προσοχή: ' + esc(x.streakNote) + "</div>" : "") +
         legend(x.levels, x.sample) +
         '<div class="add"><span class="note">1 πρόταση / αγώνα</span><button type="button" data-add="' + key + '">' + (c.on ? "✓ Στο κουπόνι" : "+ Στο κουπόνι") + "</button></div></div></li>";
@@ -449,7 +450,7 @@ details.x ul { margin: 10px 0 0; padding-left: 18px; color: var(--muted); font-s
     return '<ul class="grid">' + items.map(function (x) {
       var c = cardOpen(x, false);
       return c.open + gauge(x.levels, false, "<b>" + x.passed + "<small>/" + x.of + "</small></b>") +
-        '<div class="info"><div class="tag"><b>' + esc(c.lg) + "</b>" + (c.t ? "<span>" + c.t + "</span>" : "") + '</div><p class="teams">' + esc(x.home) + " – " + esc(x.away) + '</p><span class="mk near">' + esc(x.market) + "</span></div>" +
+        '<div class="info"><div class="tag"><b>' + esc(c.lg) + "</b>" + (c.t ? "<span>" + c.t + "</span>" : "") + started(x) + '</div><p class="teams">' + esc(x.home) + " – " + esc(x.away) + '</p><span class="mk near">' + esc(x.market) + "</span></div>" +
         legend(x.levels, null) + "</div></li>";
     }).join("") + "</ul>";
   }
@@ -642,6 +643,14 @@ details.x ul { margin: 10px 0 0; padding-left: 18px; color: var(--muted); font-s
       return c && c.date && Array.isArray(c.ippoAlert) && Array.isArray(c.bookAlert) ? c : null;
     } catch (e) { return null; }
   }
+  // οι προτάσεις της ημέρας μένουν σταθερά: ό,τι είχε βγει νωρίτερα την ίδια μέρα δεν χάνεται όταν ο server το βγάλει (π.χ. ο αγώνας ξεκίνησε)
+  function keepKey(x) { return x.home + "|" + x.away + "|" + x.market; }
+  function mergeKept(fresh, old) {
+    var seen = {}, out = (fresh || []).slice();
+    out.forEach(function (x) { seen[keepKey(x)] = 1; });
+    (old || []).forEach(function (x) { if (!seen[keepKey(x)]) { seen[keepKey(x)] = 1; out.push(x); } });
+    return out;
+  }
   function setCount(id, n) { var el = $(id); if (el) el.textContent = n; }
   function best(items) { return (items || []).slice().sort(function (a, b) { return b.score - a.score; })[0]; }
   function pinItem(kind, x, isDraw) {
@@ -691,6 +700,12 @@ details.x ul { margin: 10px 0 0; padding-left: 18px; color: var(--muted); font-s
       st.textContent = d.date + " · " + d.fixtures + " αγώνες";
       pill.className = "pill live";
       banner.innerHTML = stale ? '<div class="banner">Οι προτάσεις που βλέπεις είναι της ' + esc(d.date) + ". Οι σημερινές θα εμφανιστούν μετά τις 07:00.</div>" : "";
+      var prev = view && view.date === d.date ? view : readCache();
+      if (prev && prev.date === d.date) {
+        d.ippoAlert = mergeKept(d.ippoAlert, prev.ippoAlert);
+        d.bookAlert = mergeKept(d.bookAlert, prev.bookAlert);
+        d.nearMisses = mergeKept(d.nearMisses, prev.nearMisses);
+      }
       saveCache(d);
       paint(d, false);
       loadReferees(d.date || d.today);
