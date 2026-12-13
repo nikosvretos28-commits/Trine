@@ -36,16 +36,15 @@
   --line: #2c2c29; --line-strong: #f1f0ea; --c1: #6b84ff; --c2: #ff6a35; --c3: #f1f0ea; --bad: #ff8c75; --dot: rgba(241, 240, 234, .13);
 }
 * { box-sizing: border-box; }
-html { scroll-behavior: smooth; scroll-padding-top: 118px; }
+html { scroll-padding-top: 118px; }
 body {
-  margin: 0; background: var(--bg); color: var(--ink); font-family: var(--f-ui); font-size: 15px; line-height: 1.55;
+  position: relative; margin: 0; background: var(--bg); color: var(--ink); font-family: var(--f-ui); font-size: 15px; line-height: 1.55;
   padding: 0 max(16px, env(safe-area-inset-right)) calc(96px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
   overflow-x: clip; -webkit-tap-highlight-color: transparent;
 }
-body::before { /* πλέγμα από τελείες, όπως τα όργανα μέτρησης */
-  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
-  background-image: radial-gradient(var(--dot) 1px, transparent 1.2px); background-size: 22px 22px;
-  -webkit-mask-image: linear-gradient(to bottom, #000, transparent 70%); mask-image: linear-gradient(to bottom, #000, transparent 70%);
+body::before { /* πλέγμα από τελείες στην κορυφή, χωρίς fixed layer ή mask */
+  content: ""; position: absolute; left: 0; right: 0; top: 0; height: 620px; z-index: -1; pointer-events: none;
+  background-image: linear-gradient(to bottom, transparent 20%, var(--bg) 100%), radial-gradient(var(--dot) 1px, transparent 1.2px); background-size: auto, 22px 22px;
 }
 .wrap { max-width: 1040px; margin: 0 auto; }
 .num { font-family: var(--f-mono); font-variant-numeric: tabular-nums; }
@@ -57,7 +56,7 @@ button { font: inherit; color: inherit; }
 /* ---------- πάνω μπάρα ---------- */
 .top { position: sticky; top: 0; z-index: 30; margin: 0 calc(-1 * max(16px, env(safe-area-inset-left)));
   padding: calc(10px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 10px max(16px, env(safe-area-inset-left));
-  background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+  background: var(--bg); border-bottom: 1px solid var(--line); }
 .top-in { max-width: 1040px; margin: 0 auto; display: flex; align-items: center; gap: 14px; }
 .brand { display: flex; align-items: center; gap: 10px; margin-right: auto; }
 .brand svg { width: 34px; height: 32px; overflow: visible; color: var(--ink); }
@@ -112,7 +111,7 @@ button { font: inherit; color: inherit; }
 @media (max-width: 600px) { .pin-i + .pin-i { border-left: 0; border-top: 1px solid var(--line); } }
 
 /* ---------- πλοήγηση ---------- */
-.nav { position: sticky; top: 56px; z-index: 20; margin: 26px calc(-1 * max(16px, env(safe-area-inset-left))) 0; padding: 0 max(16px, env(safe-area-inset-left)); background: color-mix(in srgb, var(--bg) 94%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+.nav { position: sticky; top: 56px; z-index: 20; margin: 26px calc(-1 * max(16px, env(safe-area-inset-left))) 0; padding: 0 max(16px, env(safe-area-inset-left)); background: var(--bg); border-bottom: 1px solid var(--line); }
 .nav-in { max-width: 1040px; margin: 0 auto; display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
 .nav-in::-webkit-scrollbar { display: none; }
 .nav a { flex: none; color: var(--muted); text-decoration: none; font-size: .84rem; font-weight: 600; padding: 12px 14px; display: inline-flex; gap: 7px; align-items: center; border-bottom: 2px solid transparent; margin-bottom: -1px; transition: color .2s, border-color .2s; }
@@ -131,9 +130,9 @@ section { min-width: 0; }
 .grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr)); gap: 14px; }
 
 /* ---------- κάρτα σήματος ---------- */
-.card { position: relative; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); opacity: 0; transform: translateY(14px); transition: opacity .55s ease, transform .55s cubic-bezier(.2, .8, .2, 1), border-color .2s, box-shadow .2s; }
-.card.in { opacity: 1; transform: none; }
-.card:hover { border-color: var(--line-strong); box-shadow: 5px 5px 0 var(--ink); transform: translate(-2px, -2px); }
+.card { position: relative; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); opacity: 0; transition: opacity .5s ease, border-color .2s, box-shadow .2s; }
+.card.in { opacity: 1; }
+@media (hover: hover) { .card:hover { border-color: var(--line-strong); box-shadow: 5px 5px 0 var(--ink); transform: translate(-2px, -2px); } }
 .card.pick-on { border-color: var(--line-strong); box-shadow: 5px 5px 0 var(--hl); }
 .card-in { padding: 18px; display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 4px 18px; align-items: center; height: 100%; }
 .gauge { position: relative; width: 112px; height: 112px; }
