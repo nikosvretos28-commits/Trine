@@ -570,3 +570,15 @@ test('buildReports uses the referee from the fixture when a source supplies one'
   const out = await buildReports([{ home: 'A', away: 'B', league: 'zzz.1', kickoff: new Date().toISOString(), referee: 'M Oliver' }], Date.now(), async () => []);
   assert.deepEqual(out, []); // unknown league: skipped, never invented
 });
+
+test('a team coming from 3+ draws is listed in streakDraws even without a Book pick', async () => {
+  const { evaluateFixture, DEFAULTS } = require('../server.js');
+  const NOWX = Date.UTC(2026, 11, 8);
+  const draw = (i) => ({ id: 'd' + i, date: NOWX - (i + 1) * 7 * 86400000, homeId: 'H', awayId: 'X' + i, hg: 1, ag: 1 });
+  const fx = { league: 'eng.1', kickoff: new Date(NOWX + 86400000).toISOString(), home: { id: 'H', name: 'Home' }, away: { id: 'A', name: 'Away' } };
+  const res = evaluateFixture(fx, [draw(0), draw(1), draw(2), draw(3)], [], NOWX, { ...DEFAULTS });
+  assert.ok(res.streak, 'streak entry exists');
+  assert.equal(res.streak.max, 4);
+  assert.deepEqual(res.streak.teams.map(t => t.name), ['Home']);
+  assert.equal(res.book, null);
+});

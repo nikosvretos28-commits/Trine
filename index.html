@@ -177,6 +177,15 @@ section { min-width: 0; }
 .standby .bars i:nth-child(2) { animation-delay: .12s; background: var(--c1); } .standby .bars i:nth-child(3) { animation-delay: .24s; background: var(--c2); } .standby .bars i:nth-child(4) { animation-delay: .36s; } .standby .bars i:nth-child(5) { animation-delay: .48s; background: var(--c1); }
 @keyframes eq { 0%, 100% { height: 18%; } 50% { height: 100%; } }
 
+.sub { font-size: 1.05rem; font-weight: 700; letter-spacing: -.01em; margin: 34px 0 14px; display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
+.sub .note { font-weight: 400; }
+.stk { padding: 16px 18px; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 16px; align-items: center; }
+.stk .big { font-family: var(--f-dot); font-weight: 800; font-size: 3rem; line-height: 1; grid-row: span 3; text-align: center; }
+.stk .big small { display: block; font-family: var(--f-mono); font-weight: 500; font-size: .56rem; letter-spacing: .14em; color: var(--muted); text-transform: uppercase; margin-top: 4px; }
+.stk .dots { display: flex; gap: 5px; margin-top: 2px; flex-wrap: wrap; }
+.stk .dots i { width: 14px; height: 14px; border-radius: 50%; background: var(--hl); box-shadow: inset 0 0 0 1px var(--ink); }
+.stk .why { font-size: .82rem; color: var(--muted); }
+
 /* ---------- αγώνες ημέρας ---------- */
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 0; list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); border-left: 1px solid var(--line); }
 .tile { border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 10px 12px; background: var(--panel); display: flex; gap: 12px; align-items: baseline; min-width: 0; }
@@ -308,7 +317,8 @@ details.x ul { margin: 10px 0 0; padding-left: 18px; color: var(--muted); font-s
 
   <main>
     <section id="s-ippo"><div class="sh"><span class="no">01</span><h2>Ιππο alert</h2><span class="note">μία πρόταση ανά παιχνίδι, έως 7</span></div><div id="ippo"></div></section>
-    <section id="s-book"><div class="sh"><span class="no">02</span><h2>Book alert</h2><span class="note">ισοπαλίες, έως 7</span></div><div id="book"></div></section>
+    <section id="s-book"><div class="sh"><span class="no">02</span><h2>Book alert</h2><span class="note">ισοπαλίες, έως 7</span></div><div id="book"></div>
+      <h3 class="sub">Ισοπαλίες από σερί <span class="note">ομάδες με 3+ ισοπαλίες στη σειρά, ξεχωριστό σήμα από το Book alert</span></h3><div id="streak"></div></section>
     <section id="s-near"><div class="sh"><span class="no">03</span><h2>Σχεδόν πρόταση</h2><span class="note">δεν είναι προτάσεις: λείπει ένα επίπεδο</span></div><div id="near"></div></section>
     <section id="s-rep"><div class="sh"><span class="no">04</span><h2>Προ-αγωνιστικό δελτίο</h2><span class="note">κύρια πρωταθλήματα: στατιστικά ομάδων</span></div><div id="reports"></div></section>
     <section id="s-ref"><div class="sh"><span class="no">05</span><h2>Διαιτητές</h2><span class="note">διορισμοί και διαθέσιμα στατιστικά</span></div><div id="referees"><div class="empty">Φόρτωση στοιχείων διαιτητών…</div></div></section>
@@ -442,6 +452,16 @@ details.x ul { margin: 10px 0 0; padding-left: 18px; color: var(--muted); font-s
         (x.streakNote ? '<div class="alert">Προσοχή: ' + esc(x.streakNote) + "</div>" : "") +
         legend(x.levels, x.sample) +
         '<div class="add"><span class="note">1 πρόταση / αγώνα</span><button type="button" data-add="' + key + '">' + (c.on ? "✓ Στο κουπόνι" : "+ Στο κουπόνι") + "</button></div></div></li>";
+    }).join("") + "</ul>";
+  }
+  function streakList(items) {
+    if (!items || !items.length) return '<div class="empty">Καμία ομάδα με 3 ή περισσότερες ισοπαλίες στη σειρά στους αγώνες της ημέρας.</div>';
+    return '<ul class="grid">' + items.map(function (x) {
+      var c = cardOpen(x, false);
+      var dots = ""; for (var i = 0; i < Math.min(x.max, 12); i++) dots += "<i></i>";
+      return '<li class="card"><div class="stk"><div class="big">' + x.max + "<small>ισοπαλίες</small></div>" +
+        '<div class="tag"><b>' + esc(c.lg) + "</b>" + (c.t ? "<span>" + c.t + "</span>" : "") + started(x) + '</div><p class="teams">' + esc(x.home) + " – " + esc(x.away) + "</p>" +
+        '<div class="why">' + (x.teams || []).map(function (t) { return esc(t.name) + ": " + t.n + " στη σειρά"; }).join(" · ") + '</div><div class="dots">' + dots + "</div></div></li>";
     }).join("") + "</ul>";
   }
   function nearList(items) {
@@ -633,7 +653,7 @@ details.x ul { margin: 10px 0 0; padding-left: 18px; color: var(--muted); font-s
   var CACHE_KEY = "trine-last-v1";
   function saveCache(d) {
     try {
-      localStorage.setItem(CACHE_KEY, JSON.stringify({ date: d.date, fixtures: d.fixtures, matches: d.matches, ippoAlert: d.ippoAlert, bookAlert: d.bookAlert, nearMisses: d.nearMisses, reports: d.reports, unmatched: d.unmatched, savedAt: Date.now() }));
+      localStorage.setItem(CACHE_KEY, JSON.stringify({ date: d.date, fixtures: d.fixtures, matches: d.matches, ippoAlert: d.ippoAlert, bookAlert: d.bookAlert, nearMisses: d.nearMisses, streakDraws: d.streakDraws, reports: d.reports, unmatched: d.unmatched, savedAt: Date.now() }));
     } catch (e) {}
   }
   function readCache() {
@@ -672,6 +692,7 @@ details.x ul { margin: 10px 0 0; padding-left: 18px; color: var(--muted); font-s
     $("book").innerHTML = list(d.bookAlert || [], true);
     $("reports").innerHTML = reports(d.reports);
     $("near").innerHTML = nearList(d.nearMisses || []);
+    $("streak").innerHTML = streakList(d.streakDraws || []);
     setCount("k-fx", d.fixtures || 0); setCount("k-ippo", (d.ippoAlert || []).length); setCount("k-book", (d.bookAlert || []).length); setCount("k-near", (d.nearMisses || []).length);
     setCount("n-ippo", (d.ippoAlert || []).length); setCount("n-book", (d.bookAlert || []).length); setCount("n-near", (d.nearMisses || []).length);
     setCount("n-rep", (d.reports || []).length); setCount("n-m", (d.matches || []).length);
@@ -704,6 +725,7 @@ details.x ul { margin: 10px 0 0; padding-left: 18px; color: var(--muted); font-s
         d.ippoAlert = mergeKept(d.ippoAlert, prev.ippoAlert);
         d.bookAlert = mergeKept(d.bookAlert, prev.bookAlert);
         d.nearMisses = mergeKept(d.nearMisses, prev.nearMisses);
+        d.streakDraws = mergeKept(d.streakDraws, prev.streakDraws);
       }
       saveCache(d);
       paint(d, false);

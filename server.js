@@ -171,6 +171,8 @@ function levelForm(homeId, awayId, homeHistory, awayHistory, nowMs, cfg) {
 
 const round4 = x => Math.round(x * 10000) / 10000;
 
+const STREAK_MIN = 3; // draws in a row for the separate "draw streak" list
+
 // Consecutive draws a team comes from (history is newest first). Only flagged from 2 upwards.
 function drawStreak(history, teamId, nowMs) {
   let n = 0;
@@ -195,9 +197,18 @@ function evaluateFixture(fixture, homeHistory, awayHistory, nowMs, cfg) {
     levelForm(homeId, awayId, homeHistory, awayHistory, nowMs, cfg)
   ];
   const gating = euro ? levels.slice(1) : levels;
-  if (gating.some(l => !l)) return { ippo: null, book: null, reason: 'insufficient_history' };
-
   const streaks = { home: drawStreak(homeHistory, homeId, nowMs), away: drawStreak(awayHistory, awayId, nowMs) };
+  // Separate signal, independent of the three levels: a team that comes from STREAK_MIN or more draws in a row.
+  const streakEntry = Math.max(streaks.home, streaks.away) >= STREAK_MIN ? {
+    home: fixture.home.name, away: fixture.away.name, league: fixture.league, kickoff: fixture.kickoff,
+    market: 'Ισοπαλία', streak: streaks, max: Math.max(streaks.home, streaks.away),
+    teams: [
+      ...(streaks.home >= STREAK_MIN ? [{ name: fixture.home.name, n: streaks.home, side: 'home' }] : []),
+      ...(streaks.away >= STREAK_MIN ? [{ name: fixture.away.name, n: streaks.away, side: 'away' }] : [])
+    ]
+  } : null;
+  if (gating.some(l => !l)) return { ippo: null, book: null, streak: streakEntry, reason: 'insufficient_history' };
+
   const notes = [];
   if (streaks.home >= 2) notes.push(`${fixture.home.name}: ${streaks.home} ισοπαλίες στη σειρά`);
   if (streaks.away >= 2) notes.push(`${fixture.away.name}: ${streaks.away} ισοπαλίες στη σειρά`);
@@ -244,9 +255,14 @@ function evaluateFixture(fixture, homeHistory, awayHistory, nowMs, cfg) {
       if (!near || candidate.passed > near.passed || (candidate.passed === near.passed && candidate.score > near.score)) near = candidate;
     }
   }
-  return { ippo, book, near, reason: 'ok' };
+  return { ippo, book, near, streak: streakEntry, reason: 'ok' };
 }
 
+function topStreaks(list, max) {
+  const seen = new Set();
+  return list.filter(x => { const k = `${x.home}|${x.away}|${x.kickoff}`; if (seen.has(k)) return false; seen.add(k); return true; })
+    .sort((a, b) => b.max - a.max || String(a.kickoff).localeCompare(String(b.kickoff))).slice(0, max);
+}
 const bySignal = (a, b) => b.score - a.score || String(a.kickoff).localeCompare(String(b.kickoff));
 
 // Keep fixtures and histories on the same provider: IDs from different providers are not interchangeable.
@@ -387,6 +403,7 @@ async function buildPicksWithFallback(providers, dateStr, nowMs, cfg, onProvider
   const ippoAll = [];
   const bookAll = [];
   const nearAll = [];
+  const streakAll = [];
   let insufficient = 0;
 
   const histories = new Map();
@@ -410,6 +427,7 @@ async function buildPicksWithFallback(providers, dateStr, nowMs, cfg, onProvider
           history(fixture.provider, fixture.league, fixture.away.id)
         ]);
         const result = evaluateFixture(fixture, homeHistory, awayHistory, nowMs, cfg);
+        if (result.streak) streakAll.push(result.streak);
         if (result.reason === 'ok') {
           if (result.ippo) ippoAll.push(result.ippo);
           if (result.book) bookAll.push(result.book);
@@ -455,6 +473,7 @@ async function buildPicksWithFallback(providers, dateStr, nowMs, cfg, onProvider
     ippoAlert: ippoAll.sort(bySignal).slice(0, cfg.maxPerList),
     bookAlert: bookAll.sort(bySignal).slice(0, cfg.maxPerList),
     nearMisses: nearAll.sort(bySignal).slice(0, cfg.maxPerList),
+    streakDraws: topStreaks(streakAll, cfg.maxPerList),
     unmatched,
     skipped,
     stats: { analysed: entries.length - unmatched.length - skipped.length, insufficientHistory: insufficient },
@@ -483,6 +502,7 @@ async function buildPicks(provider, dateStr, nowMs, cfg) {
   const ippoAll = [];
   const bookAll = [];
   const nearAll = [];
+  const streakAll = [];
   let insufficient = 0;
 
   const histories = new Map();
@@ -503,6 +523,7 @@ async function buildPicks(provider, dateStr, nowMs, cfg) {
         history(fixture.league, fixture.away.id)
       ]);
       const result = evaluateFixture(fixture, homeHistory, awayHistory, nowMs, cfg);
+      if (result.streak) streakAll.push(result.streak);
       if (result.reason !== 'ok') insufficient += 1;
       if (result.ippo) ippoAll.push(result.ippo);
       if (result.book) bookAll.push(result.book);
@@ -525,6 +546,7 @@ async function buildPicks(provider, dateStr, nowMs, cfg) {
     ippoAlert: ippoAll.sort(bySignal).slice(0, cfg.maxPerList),
     bookAlert: bookAll.sort(bySignal).slice(0, cfg.maxPerList),
     nearMisses: nearAll.sort(bySignal).slice(0, cfg.maxPerList),
+    streakDraws: topStreaks(streakAll, cfg.maxPerList),
     unmatched,
     skipped,
     stats: { analysed: fixtures.length - unmatched.length - skipped.length, insufficientHistory: insufficient },
