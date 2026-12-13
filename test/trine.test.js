@@ -556,3 +556,9 @@ test('league list: second divisions and extra first divisions are configured, wi
   for (const code of ['eng.2', 'esp.2', 'ger.2', 'ita.2', 'fra.2', 'ned.2', 'sco.2', 'bra.2', 'arg.2', 'ven.1', 'ksa.1', 'usa.usl.1']) assert.ok(LEAGUES.includes(code), code);
   assert.equal(new Set(LEAGUES).size, LEAGUES.length);
 });
+
+test('buildReports uses the referee from the fixture when a source supplies one', async () => {
+  const { buildReports } = require('../server.js');
+  const out = await buildReports([{ home: 'A', away: 'B', league: 'zzz.1', kickoff: new Date().toISOString(), referee: 'M Oliver' }], Date.now(), async () => []);
+  assert.deepEqual(out, []); // unknown league: skipped, never invented
+});

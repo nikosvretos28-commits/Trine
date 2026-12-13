@@ -32,7 +32,9 @@ function normalizeFixture(match, leagueCode) {
   if (!home || !away || home.id == null || away.id == null || !Number.isFinite(kickoffMs)) return null;
   const status = String(match.status || '');
   if (!['SCHEDULED', 'TIMED'].includes(status)) return null;
+  const ref = Array.isArray(match.referees) ? match.referees.find(r => r && r.name && (!r.type || r.type === 'REFEREE')) : null;
   return {
+    ...(ref ? { referee: String(ref.name) } : {}),
     eventId: String(match.id), league: leagueCode,
     kickoff: new Date(kickoffMs).toISOString(), kickoffMs, state: 'pre',
     home: { id: String(home.id), name: String(home.name || '') },
