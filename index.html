@@ -40,7 +40,7 @@ html { scroll-behavior: smooth; scroll-padding-top: 118px; }
 body {
   margin: 0; background: var(--bg); color: var(--ink); font-family: var(--f-ui); font-size: 15px; line-height: 1.55;
   padding: 0 max(16px, env(safe-area-inset-right)) calc(96px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
-  overflow-x: hidden; -webkit-tap-highlight-color: transparent;
+  overflow-x: clip; -webkit-tap-highlight-color: transparent;
 }
 body::before { /* πλέγμα από τελείες, όπως τα όργανα μέτρησης */
   content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
@@ -548,7 +548,7 @@ details.x ul { margin: 10px 0 0; padding-left: 18px; color: var(--muted); font-s
       es.forEach(function (e) {
         if (!e.isIntersecting) return;
         Object.keys(links).forEach(function (k) { links[k].classList.toggle("on", k === e.target.id); });
-        var a = links[e.target.id]; if (a && a.scrollIntoView) { try { a.scrollIntoView({ inline: "center", block: "nearest" }); } catch (x) {} }
+        var a = links[e.target.id], bar = $("nav"); if (a && bar && bar.scrollTo) { try { bar.scrollTo({ left: a.offsetLeft - (bar.clientWidth - a.offsetWidth) / 2, behavior: "auto" }); } catch (x) {} }
       });
     }, { rootMargin: "-30% 0px -60% 0px" });
     [].forEach.call(document.querySelectorAll("main section"), function (s) { so.observe(s); });
