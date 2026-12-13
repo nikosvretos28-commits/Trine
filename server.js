@@ -21,6 +21,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { createHistoryLoader: createCsvLoader, matchTeam: csvMatchTeam, LEAGUE_MAP: CSV_LEAGUES } = require('./lib/footballdata-csv');
 const { buildReport } = require('./lib/prematch');
+const { createSofascoreScan } = require('./providers/sofascore-scan');
 const { createSofascoreRefereeProvider } = require('./providers/sofascore-referee');
 const { createWhistleIqProvider } = require('./providers/whistleiq');
 const { createFootballDataProvider } = require('./providers/football-data');
@@ -836,6 +837,7 @@ function createApp(options = {}) {
     : null));
   const providers = options.providers || [primaryProvider, fallbackProvider].filter(Boolean);
   const provider = primaryProvider;
+  const sofaScan = options.sofaScan || createSofascoreScan();
   const refereeProvider = options.refereeProvider || (process.env.REFEREE_PROVIDER === 'sofascore' ? createSofascoreRefereeProvider() : null);
   const whistleIqProvider = options.whistleIqProvider || (process.env.WHISTLEIQ_RAPIDAPI_KEY ? createWhistleIqProvider() : null);
   const adminToken = options.adminToken !== undefined ? options.adminToken : (process.env.ADMIN_TOKEN || '');
@@ -925,6 +927,13 @@ function createApp(options = {}) {
     const isRead = req.method === 'GET' || req.method === 'HEAD';
 
     if (pathname === '/api/picks' && isRead) { ensureFresh(); return sendJson(res, 200, payload()); }
+    if (pathname === '/api/sofa-scan' && isRead) {
+      const q = new URL(req.url, 'http://localhost').searchParams.get('date');
+      const date = /^\d{4}-\d{2}-\d{2}$/.test(q || '') ? q : athensParts(nowFn(), cfg.tz).date;
+      sofaScan.scan(date).then(data => sendJson(res, 200, { source: 'Sofascore (unofficial), diagnostic only', ...data }))
+        .catch(err => sendJson(res, 502, { status: 'unreachable', source: 'Sofascore', error: String(err.message || err) }));
+      return;
+    }
     if (pathname === '/api/referees' && isRead) {
       if (!refereeProvider) return sendJson(res, 503, { status: 'disabled', message: 'Set REFEREE_PROVIDER=sofascore to enable the optional referee source.' });
       const requestedDate = new URL(req.url, 'http://localhost').searchParams.get('date');

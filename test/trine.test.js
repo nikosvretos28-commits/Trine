@@ -582,3 +582,17 @@ test('a team coming from 3+ draws is listed in streakDraws even without a Book p
   assert.deepEqual(res.streak.teams.map(t => t.name), ['Home']);
   assert.equal(res.book, null);
 });
+
+test('sofascore scan summarises tournaments and reports an unreachable source', async () => {
+  const { createSofascoreScan } = require('../providers/sofascore-scan.js');
+  const events = [
+    { tournament: { id: 1, name: 'x', category: { name: 'Cyprus', slug: 'cyprus' }, priority: 5, uniqueTournament: { id: 77, name: 'First Division' } }, homeTeam: { name: 'APOEL' }, awayTeam: { name: 'Omonia' } },
+    { tournament: { id: 1, name: 'x', category: { name: 'Cyprus', slug: 'cyprus' }, uniqueTournament: { id: 77, name: 'First Division' } }, homeTeam: { name: 'A' }, awayTeam: { name: 'B' } }
+  ];
+  const ok = createSofascoreScan({ fetchImpl: async () => ({ ok: true, json: async () => ({ events }) }) });
+  const res = await ok.scan('2026-12-14');
+  assert.equal(res.events, 2);
+  assert.deepEqual(res.tournaments.map(t => [t.uniqueTournamentId, t.category, t.events, t.example]), [[77, 'Cyprus', 2, 'APOEL – Omonia']]);
+  const bad = createSofascoreScan({ fetchImpl: async () => ({ ok: false, status: 403 }) });
+  await assert.rejects(() => bad.scan('2026-12-14'), /HTTP 403/);
+});
