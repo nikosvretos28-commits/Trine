@@ -176,6 +176,11 @@ details ul { margin: 10px 0 0; padding-left: 18px; color: var(--muted); }
         '</td><td class="' + hy.trim() + '">' + (hy ? "<span>" + cell(y) + "</span>" : cell(y)) + "</td></tr>";
     }).join("") + "</tbody></table>";
   }
+  function refLine(rf) {
+    if (!rf || rf.state !== "known") return '<p class="note">Διαιτητής: δεν έχει ανακοινωθεί ή δεν υπάρχει πηγή για αυτόν τον αγώνα.</p>';
+    var p = rf.profile;
+    return '<p class="note"><b>Διαιτητής: ' + esc(rf.name) + "</b>" + (p ? " · " + p.games + " αγώνες (3 έτη) · κίτρινες " + p.yellow + " · κόκκινες " + p.red + " · φάουλ " + p.fouls + " ανά αγώνα" : " · δεν υπάρχει ιστορικό στις δωρεάν πηγές") + "</p>";
+  }
   function reports(list) {
     if (!list || !list.length) return '<div class="empty">Δεν υπάρχουν σήμερα αγώνες κύριων πρωταθλημάτων με αρκετά δεδομένα.</div>';
     return list.map(function (r) {
@@ -184,8 +189,9 @@ details ul { margin: 10px 0 0; padding-left: 18px; color: var(--muted); }
         (r.flags.length ? '<span class="fl">' + r.flags.length + (r.flags.length === 1 ? " ένδειξη" : " ενδείξεις") + "</span>" : "") + '</summary><div class="body">' +
         (r.flags.length ? '<ul class="flags">' + r.flags.map(function (f) { return "<li>" + esc(f) + "</li>"; }).join("") + "</ul>" : "") +
         '<p class="note">' + esc(r.home) + " (" + esc(r.homeStats.window) + ") · " + esc(r.away) + " (" + esc(r.awayStats.window) + ")</p>" +
+        refLine(r.referee) +
         statTable(r.homeStats, r.awayStats) +
-        '<p class="note">Κατοχή και κερδισμένα πέναλτι δεν υπάρχουν στις δωρεάν πηγές. Το xGoals υπάρχει μόνο για πρόσφατες σεζόν. Ο διαιτητής φαίνεται στην ενότητα Διαιτητές.</p>' +
+        '<p class="note">Κατοχή και κερδισμένα πέναλτι δεν υπάρχουν στις δωρεάν πηγές. Το xGoals υπάρχει μόνο για πρόσφατες σεζόν.</p>' +
         "</div></details>";
     }).join("");
   }

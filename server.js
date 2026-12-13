@@ -309,6 +309,7 @@ function sameTeam(left, right) {
   return small.every(token => large.some(other => tokensMatch(token, other)));
 }
 
+const refereeOf = entry => (entry.fixture.referee || (entry.alternates.find(f => f.referee) || {}).referee || '');
 const providerName = (provider, index) => (provider && provider.name) || `provider-${index + 1}`;
 
 // sources: [{ name, fixtures }] in priority order. Returns the merged entries and what was merged or flagged.
@@ -448,7 +449,8 @@ async function buildPicksWithFallback(providers, dateStr, nowMs, cfg, onProvider
       league: entry.fixture.league,
       kickoff: entry.fixture.kickoff,
       source: entry.fixture.provider,
-      alsoIn: entry.alternates.map(f => f.provider)
+      alsoIn: entry.alternates.map(f => f.provider),
+      ...(refereeOf(entry) ? { referee: refereeOf(entry) } : {})
     })),
     ippoAlert: ippoAll.sort(bySignal).slice(0, cfg.maxPerList),
     bookAlert: bookAll.sort(bySignal).slice(0, cfg.maxPerList),
@@ -517,7 +519,8 @@ async function buildPicks(provider, dateStr, nowMs, cfg) {
       home: fixture.home.name || '?',
       away: fixture.away.name || '?',
       league: fixture.league,
-      kickoff: fixture.kickoff
+      kickoff: fixture.kickoff,
+      ...(fixture.referee ? { referee: fixture.referee } : {})
     })),
     ippoAlert: ippoAll.sort(bySignal).slice(0, cfg.maxPerList),
     bookAlert: bookAll.sort(bySignal).slice(0, cfg.maxPerList),
@@ -561,7 +564,7 @@ async function buildReports(matches, nowMs, csvLoader, log = () => {}) {
       if (!rowsByLeague.has(fx.league)) rowsByLeague.set(fx.league, csvLoader(fx.league));
       const rows = await rowsByLeague.get(fx.league);
       if (!rows || !rows.length) { log(`pre-match report skipped (${fx.home} - ${fx.away}): no history file for ${fx.league}`); continue; }
-      const report = buildReport(fx, rows, { nowMs, matchTeam: csvMatchTeam, aliases: {}, refereeState: 'no-source' });
+      const report = buildReport(fx, rows, { nowMs, matchTeam: csvMatchTeam, aliases: {}, refereeState: fx.referee ? 'enabled' : 'no-source' });
       if (report) reports.push(report);
       else log(`pre-match report skipped (${fx.home} - ${fx.away}): team name not matched in the ${fx.league} file, or no games this season`);
     } catch (err) { log(`pre-match report skipped (${fx.home} - ${fx.away}): ${String(err && err.message || err).slice(0, 100)}`); }
