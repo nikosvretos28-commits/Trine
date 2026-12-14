@@ -384,7 +384,7 @@ test('server: /api/picks contract, scheduling window, admin endpoint, static pag
   const store = new Map();
   const localStorage = { getItem: k => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)) };
   const sandbox = { document, localStorage, fetch: async () => ({ json: async () => data }), setTimeout: () => 0, clearTimeout: () => {}, setInterval: () => 0,
-    requestAnimationFrame: () => 0, navigator: {}, JSON, Object, Array, Number, isFinite, Intl, Date, Math, String };
+    requestAnimationFrame: () => 0, performance: { now: () => 0 }, navigator: {}, JSON, Object, Array, Number, isFinite, Intl, Date, Math, String };
   sandbox.window = sandbox;
   vm.runInNewContext(script, sandbox);
   await new Promise(r => setTimeout(r, 20));
