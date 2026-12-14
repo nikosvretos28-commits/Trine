@@ -21,6 +21,10 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { createHistoryLoader: createCsvLoader, matchTeam: csvMatchTeam, LEAGUE_MAP: CSV_LEAGUES } = require('./lib/footballdata-csv');
 const { buildReport } = require('./lib/prematch');
+const { addDay, toList } = require('./lib/history');
+const { settlePick, pendingByDate, pickKey } = require('./lib/settle');
+const { analyze } = require('./lib/analyst');
+const zlib = require('node:zlib');
 const { createSofascoreScan } = require('./providers/sofascore-scan');
 const { createSofascoreRefereeProvider } = require('./providers/sofascore-referee');
 const { createWhistleIqProvider } = require('./providers/whistleiq');
@@ -775,6 +779,32 @@ function createEspnProvider({ dataDir, fetchImpl = fetch, leagues = LEAGUES, con
       return { fixtures, okLeagues: [...okLeagues], failedLeagues };
     },
 
+    // Final scores for the given leagues around one date (Athens day +1 for late kick-offs). Used to settle past picks.
+    async getResults(dateStr, leagueList) {
+      const out = [];
+      const days = [dateStr, shiftDate(dateStr, 1)];
+      await Promise.all((leagueList || []).flatMap(league => days.map(async day => {
+        let data = null;
+        try { data = await limited(() => espnJson(`/${league}/scoreboard?dates=${day.replace(/-/g, '')}`)); } catch (_) { return; }
+        for (const event of (data && data.events) || []) {
+          const comp = event.competitions && event.competitions[0];
+          const sides = (comp && comp.competitors) || [];
+          const home = sides.find(x => x.homeAway === 'home'), away = sides.find(x => x.homeAway === 'away');
+          if (!home || !away) continue;
+          const type = (event.status && event.status.type) || (comp.status && comp.status.type) || {};
+          const kickoffMs = Date.parse(event.date || comp.date || '');
+          if (!Number.isFinite(kickoffMs)) continue;
+          const name = x => String((x.team && x.team.displayName) || '');
+          const base = { league, kickoffMs, home: name(home), away: name(away) };
+          if (/postponed|canceled|cancelled|abandoned/i.test(String(type.name || type.description || ''))) { out.push({ ...base, status: 'void' }); continue; }
+          if (type.completed !== true) continue;
+          const hg = scoreValue(home.score), ag = scoreValue(away.score);
+          if (Number.isFinite(hg) && Number.isFinite(ag)) out.push({ ...base, status: 'final', hg, ag });
+        }
+      })));
+      return out;
+    },
+
     async getTeamMatches(league, teamId, season) {
       const currentYear = athensParts(nowFn(), tz).year;
       const ttl = season <= currentYear - 2 ? 30 * 86400000 : 12 * 3600000;
@@ -844,11 +874,49 @@ function createApp(options = {}) {
   const csvLoader = options.csvLoader !== undefined ? options.csvLoader : (options.providers ? null : createCsvLoader({ cacheDir: path.join(dataDir, 'csv'), log: { warn: (...a) => (options.log || console.log)('[trine]', ...a) } }));
   const indexFile = options.indexFile || path.join(__dirname, 'index.html');
   const picksFile = path.join(dataDir, 'picks.json');
+  const historyFile = path.join(dataDir, 'history.json');
   const log = options.log || ((...args) => console.log('[trine]', ...args));
 
   const state = { picks: null, running: false, lastError: null, lastAttemptAt: 0 };
 
   try { state.picks = JSON.parse(fs.readFileSync(picksFile, 'utf8')); } catch (_) { /* first start */ }
+  let history = {};
+  try { history = JSON.parse(fs.readFileSync(historyFile, 'utf8')) || {}; } catch (_) { /* no history yet */ }
+  if (state.picks) history = addDay(history, state.picks);
+
+  const overridesFile = options.overridesFile || path.join(__dirname, 'history-overrides.json');
+  const readOverrides = () => { try { return JSON.parse(fs.readFileSync(overridesFile, 'utf8')) || {}; } catch (_) { return {}; } };
+  let settling = false, lastSettleAt = 0;
+  // Settles every finished pick automatically from real scores; manual overrides from history-overrides.json always win.
+  async function settleHistory() {
+    if (settling) return;
+    settling = true; lastSettleAt = Date.now();
+    try {
+      const now = nowFn();
+      const overrides = readOverrides();
+      let changed = false;
+      const lists = ['ippoAlert', 'bookAlert', 'streakDraws', 'nearMisses'];
+      const pending = pendingByDate(history, now);
+      const results = [];
+      for (const [date, leagueSet] of pending) {
+        for (const provider of providers) {
+          if (!provider || typeof provider.getResults !== 'function') continue;
+          try { results.push(...await provider.getResults(date, [...leagueSet])); break; }
+          catch (err) { log(`results lookup failed for ${date}: ${String(err && err.message || err).slice(0, 100)}`); }
+        }
+      }
+      for (const date of Object.keys(history)) {
+        for (const name of lists) {
+          for (const pick of history[date][name] || []) if (settlePick(date, pick, results, sameTeam, overrides, now)) changed = true;
+        }
+      }
+      if (changed) {
+        try { fs.mkdirSync(dataDir, { recursive: true }); fs.writeFileSync(`${historyFile}.tmp`, JSON.stringify(history)); fs.renameSync(`${historyFile}.tmp`, historyFile); }
+        catch (err) { log('could not save history.json:', err.message); }
+      }
+    } catch (err) { log('settlement failed:', String(err && err.message || err)); }
+    finally { settling = false; }
+  }
 
   async function runNow() {
     if (state.running) return false;
@@ -872,6 +940,11 @@ function createApp(options = {}) {
         fs.writeFileSync(`${picksFile}.tmp`, JSON.stringify(picks));
         fs.renameSync(`${picksFile}.tmp`, picksFile);
       } catch (err) { log('could not save picks.json:', err.message); }
+      try {
+        history = addDay(history, picks);
+        fs.writeFileSync(`${historyFile}.tmp`, JSON.stringify(history));
+        fs.renameSync(`${historyFile}.tmp`, historyFile);
+      } catch (err) { log('could not save history.json:', err.message); }
       log(`done: ${picks.fixtures} fixtures, ${picks.ippoAlert.length} ippo, ${picks.bookAlert.length} book, ` +
         `${picks.stats.insufficientHistory} without enough history, ${picks.skipped.length} skipped, ${picks.coverage.failed.length} leagues unavailable`);
       log('providers: ' + picks.coverage.providers.map(p => p.status === 'ok'
@@ -905,14 +978,30 @@ function createApp(options = {}) {
   }
 
   const sendJson = (res, code, body, extra = {}) => {
-    const text = JSON.stringify(body);
-    res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...SECURITY_HEADERS, ...extra });
-    res.end(text);
+    send(res, code, JSON.stringify(body), { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...extra });
   };
   const sendText = (res, code, text, type = 'text/plain; charset=utf-8') => {
-    res.writeHead(code, { 'content-type': type, ...SECURITY_HEADERS });
+    send(res, code, text, { 'content-type': type });
+  };
+  // Text over 1 KB is gzipped when the browser accepts it: the page and the picks load several times faster on mobile data.
+  const send = (res, code, text, headers) => {
+    const accepts = String(res.req && res.req.headers['accept-encoding'] || '');
+    if (text.length > 1024 && /\bgzip\b/.test(accepts)) {
+      const body = zlib.gzipSync(text);
+      res.writeHead(code, { ...headers, ...SECURITY_HEADERS, 'content-encoding': 'gzip', vary: 'accept-encoding', 'content-length': body.length });
+      res.end(body);
+      return;
+    }
+    res.writeHead(code, { ...headers, ...SECURITY_HEADERS });
     res.end(text);
   };
+
+  const readBody = (req, limit = 400000) => new Promise((resolve, reject) => {
+    let size = 0; const chunks = [];
+    req.on('data', c => { size += c.length; if (size > limit) { reject(new Error('too large')); req.destroy(); } else chunks.push(c); });
+    req.on('end', () => { try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')); } catch (e) { reject(new Error('bad json')); } });
+    req.on('error', reject);
+  });
 
   const tokenOk = req => {
     if (!adminToken) return false;
@@ -927,6 +1016,39 @@ function createApp(options = {}) {
     const isRead = req.method === 'GET' || req.method === 'HEAD';
 
     if (pathname === '/api/picks' && isRead) { ensureFresh(); return sendJson(res, 200, payload()); }
+    if (pathname === '/api/history' && isRead) {
+      if (Date.now() - lastSettleAt > 5 * 60 * 1000) settleHistory();
+      return sendJson(res, 200, { days: toList(history), updatedAt: new Date().toISOString() });
+    }
+    if (pathname === '/api/analyze' && req.method === 'POST') {
+      readBody(req).then(body => {
+        const days = Array.isArray(body.days) ? body.days.slice(0, 120) : [];
+        sendJson(res, 200, analyze(days, nowFn()));
+      }).catch(() => sendJson(res, 400, { error: 'bad request' }));
+      return;
+    }
+    if (pathname === '/api/settle' && req.method === 'POST') {
+      // Looks up final scores for picks a browser still holds as pending (the server may have restarted and lost its own history).
+      readBody(req).then(async body => {
+        const picks = (Array.isArray(body.picks) ? body.picks : []).slice(0, 120).filter(p => p && p.home && p.away && p.market && p.league && /^\d{4}-\d{2}-\d{2}$/.test(p.date || ''));
+        const now = nowFn(), overrides = readOverrides(), byDate = new Map();
+        for (const p of picks) { if (!byDate.has(p.date)) byDate.set(p.date, new Set()); byDate.get(p.date).add(p.league); }
+        const results = [];
+        for (const [date, set] of [...byDate].slice(0, 12)) {
+          for (const provider of providers) {
+            if (!provider || typeof provider.getResults !== 'function') continue;
+            try { results.push(...await provider.getResults(date, [...set].slice(0, 12))); break; } catch (_) { /* try the next provider */ }
+          }
+        }
+        const settled = {};
+        for (const p of picks) {
+          const copy = { ...p }; delete copy.result;
+          if (settlePick(p.date, copy, results, sameTeam, overrides, now) && copy.result) settled[pickKey(p.date, p)] = copy.result;
+        }
+        sendJson(res, 200, { settled });
+      }).catch(() => sendJson(res, 400, { error: 'bad request' }));
+      return;
+    }
     if (pathname === '/api/sofa-scan' && isRead) {
       const q = new URL(req.url, 'http://localhost').searchParams.get('date');
       const date = /^\d{4}-\d{2}-\d{2}$/.test(q || '') ? q : athensParts(nowFn(), cfg.tz).date;
@@ -989,7 +1111,7 @@ function createApp(options = {}) {
     runNow,
     ensureFresh,
     start(port) {
-      timer = setInterval(ensureFresh, 60 * 1000);
+      timer = setInterval(() => { ensureFresh(); if (Date.now() - lastSettleAt > 20 * 60 * 1000) settleHistory(); }, 60 * 1000);
       timer.unref();
       ensureFresh();
       return new Promise(resolve => server.listen(port, () => resolve(server.address().port)));

@@ -95,6 +95,31 @@ button { font: inherit; color: inherit; }
 .kpi span { font-family: var(--f-mono); font-size: .64rem; color: var(--muted); letter-spacing: .14em; text-transform: uppercase; }
 .kpi:nth-child(2) b { color: var(--c1); } .kpi:nth-child(3) b { color: var(--c2); }
 
+/* ---------- ιστορικό ---------- */
+.hbtn { cursor: pointer; font-family: var(--f-mono); font-size: .72rem; letter-spacing: .06em; border: 1px solid var(--line-strong); border-radius: 6px; padding: 6px 12px; background: var(--panel); font-weight: 600; }
+.hbtn:hover { background: var(--ink); color: var(--bg); }
+.hpane { width: min(760px, 100%) !important; }
+.htabs { display: flex; gap: 4px; margin: 14px 0 10px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--line); }
+.htabs button { flex: none; cursor: pointer; background: none; border: 0; border-bottom: 2px solid transparent; padding: 8px 12px; font-weight: 600; color: var(--muted); font-size: .86rem; margin-bottom: -1px; }
+.htabs button.on { color: var(--ink); border-bottom-color: var(--ink); }
+.hsum { display: flex; gap: 14px; flex-wrap: wrap; align-items: baseline; font-family: var(--f-mono); font-size: .76rem; color: var(--muted); padding: 6px 0 4px; }
+.hsum b { color: var(--ink); font-family: var(--f-dot); font-size: 1.5rem; font-weight: 800; }
+.hday { margin-top: 18px; }
+.hday h4 { margin: 0 0 6px; font-family: var(--f-mono); font-size: .74rem; letter-spacing: .12em; color: var(--muted); text-transform: uppercase; display: flex; gap: 10px; align-items: center; }
+.hday h4::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.hrow { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: .88rem; }
+.hrow .tm { font-family: var(--f-mono); font-size: .74rem; color: var(--muted); }
+.hrow b { font-weight: 600; overflow-wrap: anywhere; display: block; }
+.hrow small { color: var(--muted); font-family: var(--f-mono); font-size: .68rem; }
+.hrow .mkt { font-weight: 700; font-size: .78rem; text-align: right; }
+.chip { font-family: var(--f-mono); font-size: .68rem; font-weight: 700; padding: 3px 8px; border-radius: 3px; min-width: 62px; text-align: center; border: 1px solid var(--line-strong); }
+.chip.won { background: var(--hl); color: var(--hl-ink); border-color: #000; }
+.chip.lost { background: var(--ink); color: var(--bg); }
+.chip.void { color: var(--muted); border-style: dashed; }
+.chip.pending { color: var(--muted); border-color: var(--line); }
+.hnote { color: var(--c2); font-size: .66rem; }
+@media (max-width: 600px) { .hrow { grid-template-columns: 38px minmax(0, 1fr) auto; } .hrow .mkt { grid-column: 2 / 3; grid-row: 2; text-align: left; } .hrow .chip { grid-row: 1 / 3; grid-column: 3; } }
+
 /* ---------- κέντρο ελέγχου ---------- */
 .brand svg { animation: orbit 48s linear infinite; }
 @keyframes orbit { to { transform: rotate(360deg); } }
@@ -270,6 +295,7 @@ details.x ul { margin: 10px 0 0; padding-left: 18px; color: var(--muted); font-s
 .btn.go { background: var(--ink); color: var(--bg); }
 
 @media (max-width: 600px) {
+  .top-in { gap: 8px; } .pill { max-width: 36vw; } .pill #status { overflow: hidden; text-overflow: ellipsis; } .hbtn { padding: 6px 9px; } .theme { flex: none; }
   .card-in { grid-template-columns: 92px minmax(0, 1fr); padding: 15px; gap: 4px 14px; }
   .gauge { width: 92px; height: 92px; } .mid b { font-size: 1.3rem; }
   .lg { padding-right: 6px; } .lg + .lg { padding-left: 8px; } .lg b { font-size: .98rem; }
@@ -299,6 +325,7 @@ details.x ul { margin: 10px 0 0; padding-left: 18px; color: var(--muted); font-s
   <div class="brand"><svg viewBox="6 4 52 50" aria-hidden="true"><use href="#tri"/></svg><span class="wordmark">TRINE</span></div>
   <span class="clock" id="clock" aria-hidden="true"></span>
   <span class="pill" id="pill"><span class="dot"></span><span id="status">Φόρτωση…</span></span>
+  <button class="hbtn" id="hbtn" type="button">ΙΣΤΟΡΙΚΟ</button>
   <button class="theme" id="theme" type="button" aria-label="Αλλαγή θέματος"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 2a6 6 0 0 0 0 12z" fill="currentColor"/></svg></button>
 </div></header>
 
@@ -349,6 +376,11 @@ details.x ul { margin: 10px 0 0; padding-left: 18px; color: var(--muted); font-s
 </div>
 
 <div class="slipbar" id="slipbar" role="button" tabindex="0" aria-label="Άνοιγμα κουπονιού"><span class="n" id="slipn">0</span><b>Κουπόνι ημέρας</b><span class="note">άνοιγμα ↑</span></div>
+<div class="sheet" id="hsheet"><div class="bg" id="hbg"></div><div class="pane hpane" role="dialog" aria-label="Ιστορικό">
+  <h3>Ιστορικό</h3><p class="note">Όλες οι προτάσεις των προηγούμενων ημερών, χωριστά ανά κατηγορία. Τα αποτελέσματα μπαίνουν αυτόματα από τα πραγματικά σκορ.</p>
+  <div class="htabs" id="htabs"></div><div id="hbody"></div>
+  <div class="acts"><button class="btn" id="hclose" type="button">Κλείσιμο</button></div>
+</div></div>
 <div class="sheet" id="sheet"><div class="bg" id="sheetbg"></div><div class="pane" role="dialog" aria-label="Κουπόνι ημέρας">
   <h3>Κουπόνι ημέρας</h3><p class="note">Οι επιλογές σου από τα alerts. Αντιγράφεται ως κείμενο, χωρίς αποδόσεις.</p>
   <div id="slipitems"></div>
@@ -438,7 +470,7 @@ details.x ul { margin: 10px 0 0; padding-left: 18px; color: var(--muted); font-s
     if (t.id === "sheetbg") $("sheet").classList.remove("open");
   });
   $("slipbar").addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("sheet").classList.add("open"); } });
-  document.addEventListener("keydown", function (e) { if (e.key === "Escape") $("sheet").classList.remove("open"); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") { $("sheet").classList.remove("open"); $("hsheet").classList.remove("open"); } });
   $("slipclear").addEventListener("click", function () { slip = {}; renderSlip(); syncAddButtons(); });
   $("slipcopy").addEventListener("click", function () {
     var lines = Object.keys(slip).map(function (k) { var s = slip[k]; return s.teams + " — " + s.market + " (" + s.league + (s.time ? ", " + s.time : "") + ")"; });
@@ -727,6 +759,123 @@ details.x ul { margin: 10px 0 0; padding-left: 18px; color: var(--muted); font-s
     (old || []).forEach(function (x) { if (!seen[keepKey(x)]) { seen[keepKey(x)] = 1; out.push(x); } });
     return out;
   }
+  /* ---------- ιστορικό ---------- */
+  var HKEY = "trine-history-v1", HLISTS = [["ippoAlert", "Ιππο"], ["bookAlert", "Book"], ["streakDraws", "Σερί ισοπαλιών"], ["nearMisses", "Σχεδόν"]];
+  function hRead() { try { return JSON.parse(localStorage.getItem(HKEY) || "{}") || {}; } catch (e) { return {}; } }
+  function hWrite(h) { try { var ks = Object.keys(h).sort().reverse().slice(0, 90), o = {}; ks.forEach(function (k) { o[k] = h[k]; }); localStorage.setItem(HKEY, JSON.stringify(o)); } catch (e) {} }
+  function mergeItems(a, b) { // το αντικείμενο με αποτέλεσμα υπερισχύει
+    var map = {}, order = [];
+    (a || []).concat(b || []).forEach(function (x) {
+      var k = keepKey(x), cur = map[k];
+      if (!cur) { map[k] = x; order.push(k); }
+      else if (x.result && (!cur.result || x.result.manual || !cur.result.manual && cur.result.status === "pending")) map[k] = x;
+    });
+    return order.map(function (k) { return map[k]; });
+  }
+  function mergeHist(a, b) {
+    var out = {};
+    Object.keys(a || {}).concat(Object.keys(b || {})).forEach(function (date) {
+      var x = (a || {})[date], y = (b || {})[date];
+      if (!out[date]) { out[date] = { date: date, fixtures: (x || y).fixtures || 0 }; HLISTS.forEach(function (l) { out[date][l[0]] = mergeItems(x && x[l[0]], y && y[l[0]]); }); }
+    });
+    return out;
+  }
+  function hSave(d) {
+    var h = hRead(), day = { date: d.date, fixtures: d.fixtures || 0 }; var one = {};
+    HLISTS.forEach(function (l) { day[l[0]] = d[l[0]] || []; }); one[d.date] = day;
+    hWrite(mergeHist(h, one));
+  }
+  var hTab = 0, hData = null, AKEY = "trine-analysis-v1";
+  function aRead() { try { return JSON.parse(localStorage.getItem(AKEY) || "null"); } catch (e) { return null; } }
+  function analystHtml() {
+    var a = aRead();
+    if (!a) return '<div class="empty" style="margin-top:14px">Ο αναλυτής δεν έχει τρέξει ακόμα. Θα τρέξει αυτόματα μόλις ανοίξει το ιστορικό και θα ξανατρέχει κάθε 2 ημέρες.</div>';
+    var h = '<div class="hsum"><span>Τελευταία ανάλυση <b style="font-size:1rem">' + esc(String(a.generatedAt).slice(0, 16).replace("T", " ")) + "</b></span><span>Επόμενη μετά τις " + esc(String(a.nextAt).slice(0, 16).replace("T", " ")) + "</span></div>";
+    h += '<div class="hday"><h4>Δείγμα</h4>' + Object.keys(a.sample).map(function (k) {
+      var x = a.sample[k]; return '<div class="hrow" style="grid-template-columns:minmax(0,1fr) auto"><div><b>' + esc(x.name) + "</b><small>" + x.total + " συνολικά · " + x.won + " κέρδη</small></div><span class=\"chip pending\">" + x.settled + "/" + x.needed + "</span></div>";
+    }).join("") + "</div>";
+    if (a.note) h += '<div class="empty" style="margin-top:14px">' + esc(a.note) + "</div>";
+    if (a.suggestions.length) h += '<div class="hday"><h4>Προτάσεις βελτίωσης</h4>' + a.suggestions.map(function (x) { return '<div class="hrow" style="grid-template-columns:minmax(0,1fr)"><div><b>' + esc(x.text) + "</b><small>" + esc(x.list) + " · " + esc(x.evidence || "") + "</small></div></div>"; }).join("") + "</div>";
+    if (a.findings.length) h += '<div class="hday"><h4>Ευρήματα</h4>' + a.findings.map(function (x) { return '<div class="hrow" style="grid-template-columns:minmax(0,1fr)"><div><b>' + esc(x.text) + "</b><small>" + esc(x.list) + "</small></div></div>"; }).join("") + "</div>";
+    return h + '<p class="note" style="margin-top:14px">Ο αναλυτής είναι στατιστικός: προτείνει μόνο όταν το δείγμα το δικαιολογεί και δείχνει πάντα τα στοιχεία. Δεν αλλάζει μόνος του τους κανόνες της σελίδας.</p>';
+  }
+  function pendingList(h) {
+    var out = [], now = Date.now();
+    Object.keys(h).forEach(function (date) { HLISTS.forEach(function (l) { (h[date][l[0]] || []).forEach(function (p) {
+      var ko = Date.parse(p.kickoff || "");
+      if ((!p.result || p.result.status === "pending") && isFinite(ko) && now > ko + 3 * 3600000 && now - ko < 10 * 86400000) out.push({ date: date, home: p.home, away: p.away, market: p.market, league: p.league, kickoff: p.kickoff });
+    }); }); });
+    return out.slice(0, 120);
+  }
+  // αυτόματος διακανονισμός: ζητά από τον server τα πραγματικά σκορ των εκκρεμών προτάσεων
+  function clientSettle(done) {
+    var h = hRead(), pend = pendingList(h);
+    if (!pend.length) { if (done) done(); return; }
+    fetch("/api/settle", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ picks: pend }) })
+      .then(function (r) { return r.json(); }).then(function (j) {
+        var st = j.settled || {}, changed = false;
+        Object.keys(h).forEach(function (date) { HLISTS.forEach(function (l) { (h[date][l[0]] || []).forEach(function (p) {
+          var r = st[date + "|" + p.home + "|" + p.away + "|" + p.market]; if (r && (!p.result || p.result.status === "pending")) { p.result = r; changed = true; }
+        }); }); });
+        if (changed) hWrite(h);
+        if (done) done();
+      }).catch(function () { if (done) done(); });
+  }
+  function runAnalyst(force) {
+    var a = aRead(), due = !a || force || Date.now() - Date.parse(a.generatedAt) > 2 * 86400000;
+    if (!due) return;
+    var h = hRead(), days = Object.keys(h).sort().reverse().map(function (d) { return h[d]; });
+    fetch("/api/analyze", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ days: days }) })
+      .then(function (r) { return r.json(); }).then(function (j) {
+        if (j && j.generatedAt) { try { localStorage.setItem(AKEY, JSON.stringify(j)); } catch (e) {} if ($("hsheet").classList.contains("open") && hTab === 4) renderHist(); }
+      }).catch(function () {});
+  }
+  function rec(items) { var c = { won: 0, lost: 0, void: 0, pending: 0 }; items.forEach(function (p) { var st = p.result && p.result.status; if (c[st] != null && st !== "pending") c[st]++; else c.pending++; }); return c; }
+  function chip(p) {
+    var r = p.result;
+    if (!r || r.status === "pending") return '<span class="chip pending">ΕΚΚΡΕΜΕΙ</span>';
+    var txt = r.status === "won" ? "✓ ΚΕΡΔΟΣ" : r.status === "lost" ? "✗ ΧΑΜΕΝΟ" : "ΑΝΑΒΛ.";
+    return '<span class="chip ' + r.status + '">' + txt + (r.score ? " " + esc(r.score) : "") + "</span>";
+  }
+  function renderHist() {
+    var days = Object.keys(hData || {}).sort().reverse();
+    $("htabs").innerHTML = HLISTS.map(function (l, i) {
+      var n = 0; days.forEach(function (d) { n += (hData[d][l[0]] || []).length; });
+      return '<button type="button" data-t="' + i + '" class="' + (i === hTab ? "on" : "") + '">' + l[1] + " <span class=\"note\">" + n + "</span></button>";
+    }).join("") + '<button type="button" data-t="4" class="' + (hTab === 4 ? "on" : "") + '">Αναλυτής</button>';
+    if (hTab === 4) { $("hbody").innerHTML = analystHtml(); return; }
+    var all = []; days.forEach(function (d) { all = all.concat(hData[d][HLISTS[hTab][0]] || []); });
+    var c = rec(all), settled = c.won + c.lost;
+    var html = '<div class="hsum"><span>Κέρδη <b>' + c.won + "</b></span><span>Χαμένα <b>" + c.lost + "</b></span>" +
+      (settled ? "<span>Απόδοση <b>" + Math.round(c.won / settled * 100) + "%</b></span>" : "<span>Δεν έχει διακανονιστεί ακόμα κάποια πρόταση.</span>") +
+      (c.void ? "<span>Αναβλήθηκαν " + c.void + "</span>" : "") + (c.pending ? "<span>Εκκρεμούν " + c.pending + "</span>" : "") + "</div>";
+    var any = false;
+    days.forEach(function (d) {
+      var items = hData[d][HLISTS[hTab][0]] || [];
+      if (!items.length) return;
+      any = true;
+      html += '<div class="hday"><h4>' + esc(d) + " · " + items.length + "</h4>" + items.slice().sort(function (a, b) { return String(a.kickoff).localeCompare(String(b.kickoff)); }).map(function (p) {
+        var t = time(p.kickoff), extra = HLISTS[hTab][0] === "streakDraws" ? " · σερί " + p.max : HLISTS[hTab][0] === "nearMisses" ? " · " + p.passed + "/" + p.of + " επίπεδα" : (p.score != null ? " · " + Math.round(p.score * 100) + "%" : "");
+        return '<div class="hrow"><span class="tm">' + (t || "") + "</span><div><b>" + esc(p.home) + " – " + esc(p.away) + "</b><small>" + esc(LG[p.league] || p.league) + extra + (p.result && p.result.manual ? ' <span class="hnote">✎ διορθώθηκε χειροκίνητα' + (p.result.note ? ": " + esc(p.result.note) : "") + "</span>" : "") + '</small></div><span class="mkt">' + esc(p.market) + "</span>" + chip(p) + "</div>";
+      }).join("") + "</div>";
+    });
+    if (!any) html += '<div class="empty" style="margin-top:14px">Δεν υπάρχουν ακόμα καταχωρήσεις σε αυτή την κατηγορία.</div>';
+    $("hbody").innerHTML = html;
+  }
+  function openHist() {
+    hData = hRead(); hTab = hTab || 0;
+    $("hsheet").classList.add("open"); renderHist();
+    fetch("/api/history", { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (j) {
+      var server = {}; (j.days || []).forEach(function (d) { server[d.date] = d; });
+      hData = mergeHist(server, hRead()); // τα αποτελέσματα του server υπερισχύουν
+      hWrite(hData); if ($("hsheet").classList.contains("open")) renderHist();
+    }).catch(function () {}).then(function () { clientSettle(function () { hData = hRead(); if ($("hsheet").classList.contains("open")) renderHist(); runAnalyst(false); }); });
+  }
+  $("hbtn").addEventListener("click", openHist);
+  $("hclose").addEventListener("click", function () { $("hsheet").classList.remove("open"); });
+  $("hbg").addEventListener("click", function () { $("hsheet").classList.remove("open"); });
+  $("htabs").addEventListener("click", function (e) { var b = e.target.closest && e.target.closest("[data-t]"); if (b) { hTab = Number(b.getAttribute("data-t")); renderHist(); } });
+
   function setCount(id, n) { var el = $(id); if (el) el.textContent = n; }
   function best(items) { return (items || []).slice().sort(function (a, b) { return b.score - a.score; })[0]; }
   function pinItem(kind, x, isDraw) {
@@ -803,7 +952,7 @@ details.x ul { margin: 10px 0 0; padding-left: 18px; color: var(--muted); font-s
         d.nearMisses = mergeKept(d.nearMisses, prev.nearMisses);
         d.streakDraws = mergeKept(d.streakDraws, prev.streakDraws);
       }
-      saveCache(d);
+      saveCache(d); hSave(d);
       paint(d, false);
       loadReferees(d.date || d.today);
     }
@@ -816,6 +965,7 @@ details.x ul { margin: 10px 0 0; padding-left: 18px; color: var(--muted); font-s
     });
   }
   renderSlip();
+  setTimeout(function () { clientSettle(function () { runAnalyst(false); }); }, 4000);
   // άμεση εμφάνιση της τελευταίας αποθηκευμένης ανάλυσης, πριν ξυπνήσει ο server
   var cached = readCache();
   if (cached) {
