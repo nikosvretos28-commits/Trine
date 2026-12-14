@@ -930,8 +930,8 @@ function createApp(options = {}) {
     if (pathname === '/api/sofa-scan' && isRead) {
       const q = new URL(req.url, 'http://localhost').searchParams.get('date');
       const date = /^\d{4}-\d{2}-\d{2}$/.test(q || '') ? q : athensParts(nowFn(), cfg.tz).date;
-      sofaScan.scan(date).then(data => sendJson(res, 200, { source: 'Sofascore (unofficial), diagnostic only', ...data }))
-        .catch(err => sendJson(res, 502, { status: 'unreachable', source: 'Sofascore', error: String(err.message || err) }));
+      sofaScan.scan(date).then(data => sendJson(res, 200, { reachable: true, source: 'Sofascore (unofficial), diagnostic only', ...data }))
+        .catch(err => sendJson(res, 200, { reachable: false, source: 'Sofascore', error: String(err.message || err) }));
       return;
     }
     if (pathname === '/api/referees' && isRead) {
