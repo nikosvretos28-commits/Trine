@@ -596,3 +596,62 @@ test('sofascore scan summarises tournaments and reports an unreachable source', 
   const bad = createSofascoreScan({ fetchImpl: async () => ({ ok: false, status: 403 }) });
   await assert.rejects(() => bad.scan('2026-12-14'), /HTTP 403/);
 });
+
+test('settlement: results come from real scores, manual overrides win, unknown stays pending', () => {
+  const { settlePick, outcome } = require('../lib/settle.js');
+  const { addDay } = require('../lib/history.js');
+  const same = (a, b) => a === b;
+  const NOWX = Date.parse('2026-12-14T12:00:00Z');
+  const pick = { home: 'Arsenal', away: 'Bournemouth', market: 'Ισοπαλία', league: 'eng.1', kickoff: '2026-12-13T16:00:00Z' };
+  const res = [{ league: 'eng.1', kickoffMs: Date.parse(pick.kickoff), home: 'Arsenal', away: 'Bournemouth', status: 'final', hg: 1, ag: 1 }];
+  assert.equal(settlePick('2026-12-13', pick, res, same, {}, NOWX), true);
+  assert.deepEqual(pick.result, { status: 'won', score: '1-1', manual: false, note: null });
+  const win = { home: 'A', away: 'B', market: 'Νίκη B', league: 'eng.1', kickoff: '2026-12-13T16:00:00Z' };
+  assert.equal(outcome(win, 0, 2), 'won');
+  assert.equal(outcome(win, 2, 0), 'lost');
+  const none = { ...win, home: 'X', away: 'Y', market: 'Νίκη Y' };
+  assert.equal(settlePick('2026-12-13', none, res, same, {}, NOWX), false); // no matching result: still pending
+  assert.equal(none.result, undefined);
+  const ov = { '2026-12-13|X|Y|Νίκη Y': { status: 'void', note: 'ακυρώθηκε' } };
+  assert.equal(settlePick('2026-12-13', none, res, same, ov, NOWX), true);
+  assert.equal(none.result.manual, true);
+  const early = { ...pick, kickoff: '2026-12-14T11:00:00Z' };
+  assert.equal(settlePick('2026-12-14', early, res, same, {}, NOWX), false); // match not over yet
+  // a recompute of the same day keeps an earlier result
+  let h = addDay({}, { date: '2026-12-13', ippoAlert: [pick] });
+  h = addDay(h, { date: '2026-12-13', ippoAlert: [{ ...pick, result: undefined }] });
+  assert.equal(h['2026-12-13'].ippoAlert[0].result.status, 'won');
+});
+
+test('analyst refuses to conclude on small samples and flags an over-confident list on large ones', () => {
+  const { analyze } = require('../lib/analyst.js');
+  const mk = (i, won) => ({ home: 'H' + i, away: 'A' + i, market: 'Νίκη H' + i, league: 'eng.1', kickoff: '2026-12-01T15:00:00Z', score: 0.75, result: { status: won ? 'won' : 'lost' } });
+  const small = analyze([{ date: '2026-12-01', ippoAlert: [mk(1, true), mk(2, false)] }], Date.UTC(2026, 11, 14));
+  assert.equal(small.enough, false);
+  assert.match(small.note, /Δεν επαρκούν τα δείγματα/);
+  assert.equal(small.suggestions.length, 0);
+  const picks = Array.from({ length: 40 }, (_, i) => mk(i, i < 14)); // 35% observed vs 75% claimed
+  const big = analyze([{ date: '2026-12-01', ippoAlert: picks }], Date.UTC(2026, 11, 14));
+  assert.equal(big.enough, true);
+  assert.ok(big.suggestions.some(s => /υπερεκτιμά/.test(s.text)), 'over-confidence is reported');
+});
+
+test('POST /api/settle returns real results only and /api/history lists days', async () => {
+  const provider = { ...fakeProvider([], {}), async getResults() { return [{ league: 'eng.1', kickoffMs: Date.parse('2026-12-01T15:00:00Z'), home: 'Team H', away: 'Team A', status: 'final', hg: 2, ag: 0 }]; } };
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'trine-'));
+  const app = createApp({ provider, dataDir, nowFn: () => NOW, log: () => {}, adminToken: '', overridesFile: path.join(dataDir, 'none.json') });
+  const port = await app.start(0);
+  const post = (p, body) => new Promise((resolve, reject) => {
+    const r = require('node:http').request({ port, path: p, method: 'POST', headers: { 'content-type': 'application/json' } }, res => { let d = ''; res.on('data', c => d += c); res.on('end', () => resolve(JSON.parse(d))); });
+    r.on('error', reject); r.end(JSON.stringify(body));
+  });
+  const out = await post('/api/settle', { picks: [
+    { date: '2026-12-01', home: 'Team H', away: 'Team A', market: 'Νίκη Team H', league: 'eng.1', kickoff: '2026-12-01T15:00:00Z' },
+    { date: '2026-12-01', home: 'Nobody', away: 'Else', market: 'Ισοπαλία', league: 'eng.1', kickoff: '2026-12-01T15:00:00Z' }] });
+  assert.deepEqual(Object.keys(out.settled), ['2026-12-01|Team H|Team A|Νίκη Team H']);
+  assert.equal(out.settled['2026-12-01|Team H|Team A|Νίκη Team H'].status, 'won');
+  const an = await post('/api/analyze', { days: [] });
+  assert.equal(an.enough, false);
+  assert.equal((await request(port, 'GET', '/api/history')).status, 200);
+  await app.stop();
+});
