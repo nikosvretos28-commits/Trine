@@ -76,7 +76,7 @@ button { font: inherit; color: inherit; }
 .eyebrow { font-family: var(--f-mono); font-size: .7rem; letter-spacing: .2em; text-transform: uppercase; color: var(--muted); margin: 0 0 18px; display: flex; align-items: flex-start; gap: 12px; }
 .eyebrow::before { content: ""; flex: none; margin-top: .22em; width: 9px; height: 9px; background: var(--c2); }
 .hero h1 { font-family: var(--f-ui); font-weight: 700; font-size: clamp(2.5rem, 9.2vw, 5.6rem); line-height: .98; letter-spacing: -.045em; margin: 0 0 22px; text-wrap: balance; }
-.hero h1 mark { background: linear-gradient(transparent 56%, var(--hl) 56% 94%, transparent 94%); color: var(--ink); padding: 0 .06em; -webkit-box-decoration-break: clone; box-decoration-break: clone; background-size: 0% 100%; background-repeat: no-repeat; animation: mark 1.1s .3s cubic-bezier(.2, .8, .2, 1) forwards; }
+.hero h1 mark { --mk: var(--ink); background: linear-gradient(transparent 56%, var(--hl) 56% 94%, transparent 94%); color: var(--mk); padding: 0 .06em; -webkit-box-decoration-break: clone; box-decoration-break: clone; background-size: 0% 100%; background-repeat: no-repeat; animation: mark 1.1s .3s cubic-bezier(.2, .8, .2, 1) forwards; }
 @keyframes mark { to { background-size: 100% 100%; } }
 .hero p.lead { margin: 0; color: var(--muted); max-width: 62ch; font-size: 1.02rem; }
 .scope { position: relative; margin: 32px 0 0; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--panel); overflow: hidden; }
@@ -123,12 +123,12 @@ button { font: inherit; color: inherit; }
 /* ---------- κέντρο ελέγχου ---------- */
 .brand svg { animation: orbit 48s linear infinite; }
 @keyframes orbit { to { transform: rotate(360deg); } }
-.tape { margin: 22px calc(-1 * max(16px, env(safe-area-inset-left))) 0; border-block: 1px solid var(--line-strong); background: var(--ink); color: var(--bg); overflow: hidden; white-space: nowrap; font-family: var(--f-mono); font-size: .72rem; letter-spacing: .08em; }
+.tape { margin: 22px calc(-1 * max(16px, env(safe-area-inset-left))) 0; border-block: 1px solid var(--line-strong); background: #0f0f0e; color: #f1f0ea; overflow: hidden; white-space: nowrap; font-family: var(--f-mono); font-size: .72rem; letter-spacing: .08em; }
 .tape[hidden] { display: none; }
 .tape-in { display: inline-flex; padding: 8px 0; animation: tape var(--dur, 60s) linear infinite; will-change: transform; }
 .tape-in span { padding: 0 22px; display: inline-flex; gap: 10px; align-items: center; }
-.tape-in span::after { content: "✦"; color: var(--hl); }
-.tape-in b { color: var(--hl); font-weight: 600; }
+.tape-in span::after { content: "✦"; color: #ffe14a; }
+.tape-in b { color: #ffe14a; font-weight: 600; }
 @keyframes tape { to { transform: translateX(-50%); } }
 .cd { font-family: var(--f-mono); font-size: .66rem; letter-spacing: .08em; color: var(--c2); font-weight: 600; }
 .cd.go { color: var(--muted); }
