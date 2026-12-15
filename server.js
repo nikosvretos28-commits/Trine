@@ -40,6 +40,15 @@ function numEnv(name, fallback) {
   return value;
 }
 
+const CUPS = [
+  'eng.league_cup', 'eng.fa', 'eng.trophy', 'sco.tennents', 'sco.cis', 'sco.challenge', 'esp.copa_del_rey', 'ger.dfb_pokal',
+  'ita.coppa_italia', 'fra.coupe_de_france', 'ned.cup', 'por.taca.portugal', 'usa.open', 'arg.copa', 'bra.copa_do_brazil',
+  'chi.copa_chi', 'col.copa', 'bol.copa', 'ksa.kings.cup', 'usa.usl.l1.cup', 'uefa.super_cup',
+  'conmebol.libertadores', 'conmebol.sudamericana', 'concacaf.champions', 'concacaf.champions_cup', 'concacaf.leagues.cup',
+  'afc.champions', 'afc.cup', 'caf.champions', 'caf.confed',
+  'eng.w.fa', 'eng.w.league_cup', 'esp.copa_de_la_reina', 'uefa.wchampions', 'uefa.w.europa', 'ned.w.knvb_cup', 'usa.nwsl.cup'
+];
+
 const LEAGUES = [
   'eng.1', 'sco.1', 'ger.1', 'ita.1', 'esp.1', 'fra.1', 'ned.1', 'bel.1', 'por.1', 'tur.1', 'gre.1', 'arg.1', 'aut.1',
   'bra.1', 'den.1', 'fin.1', 'irl.1', 'jpn.1', 'mex.1', 'nor.1', 'pol.1', 'rou.1', 'rus.1', 'swe.1', 'sui.1', 'usa.1',
@@ -48,10 +57,18 @@ const LEAGUES = [
   'ven.1', 'bol.1', 'hon.1', 'crc.1', 'gua.1', 'slv.1', 'chn.1', 'aus.1', 'ksa.1', 'ind.1', 'rsa.1',
   // second divisions available in ESPN
   'eng.2', 'esp.2', 'ger.2', 'ita.2', 'fra.2', 'ned.2', 'sco.2', 'bra.2', 'arg.2', 'uru.2', 'mex.2', 'usa.usl.1', 'ind.2',
-  'uefa.champions', 'uefa.europa', 'uefa.europa.conf'
+  'uefa.champions', 'uefa.europa', 'uefa.europa.conf',
+  // lower divisions and regional championships
+  'eng.3', 'eng.4', 'eng.5', 'arg.3', 'usa.usl.l1', 'bra.camp.carioca', 'bra.camp.paulista', 'bra.camp.gaucho', 'bra.camp.mineiro',
+  // women's leagues
+  'eng.w.1', 'esp.w.1', 'fra.w.1', 'ned.w.1', 'mex.w.1', 'aus.w.1', 'usa.nwsl', 'usa.w.usl.1', 'can.w.nsl',
+  // domestic cups, continental club competitions and women's cups (history = competition + the club's own league)
+  ...CUPS
 ];
 // European club competitions: a club plays few games in them, so its history is the competition PLUS its domestic league.
 const EUROPEAN = new Set(['uefa.champions', 'uefa.europa', 'uefa.europa.conf']);
+// Every cup-style competition: head-to-head is secondary and the history also includes the club's domestic league.
+const CUP_LIKE = new Set([...EUROPEAN, ...CUPS]);
 
 const DEFAULTS = {
   tz: 'Europe/Athens',
@@ -146,7 +163,10 @@ function levelHistory(homeId, awayId, homeHistory, cfg, minMeetings = cfg.minH2h
 
 // First day of the season that contains nowMs: 1 July (Athens calendar). Whole-season sample, as the owner asked.
 // Leagues whose season is the calendar year (1 January to December). All others run from 1 July.
-const CALENDAR_YEAR = new Set(['arg.1', 'bra.1', 'col.1', 'chi.1', 'uru.1', 'ecu.1', 'par.1', 'per.1', 'nor.1', 'swe.1', 'fin.1', 'jpn.1', 'usa.1', 'irl.1', 'chn.1', 'ven.1', 'bol.1', 'bra.2', 'arg.2', 'uru.2', 'usa.usl.1']);
+const CALENDAR_YEAR = new Set(['arg.1', 'bra.1', 'col.1', 'chi.1', 'uru.1', 'ecu.1', 'par.1', 'per.1', 'nor.1', 'swe.1', 'fin.1', 'jpn.1', 'usa.1', 'irl.1', 'chn.1', 'ven.1', 'bol.1', 'bra.2', 'arg.2', 'uru.2', 'usa.usl.1',
+  'arg.3', 'usa.usl.l1', 'bra.camp.carioca', 'bra.camp.paulista', 'bra.camp.gaucho', 'bra.camp.mineiro', 'usa.nwsl', 'usa.w.usl.1', 'can.w.nsl',
+  'conmebol.libertadores', 'conmebol.sudamericana', 'concacaf.champions', 'concacaf.champions_cup', 'concacaf.leagues.cup', 'usa.open', 'usa.usl.l1.cup', 'usa.nwsl.cup',
+  'arg.copa', 'bra.copa_do_brazil', 'chi.copa_chi', 'col.copa', 'bol.copa']);
 
 function seasonStartMs(nowMs, league = null, tz = DEFAULTS.tz) {
   const p = athensParts(nowMs, tz);
@@ -195,7 +215,7 @@ function evaluateFixture(fixture, homeHistory, awayHistory, nowMs, cfg) {
   const awayId = fixture.away.id;
   // European ties: head-to-head is secondary. It is shown when any meeting exists, but never blocks a pick
   // and does not count towards the score. The season and form levels decide.
-  const euro = EUROPEAN.has(fixture.league);
+  const euro = CUP_LIKE.has(fixture.league);
   const levels = [
     levelHistory(homeId, awayId, homeHistory, cfg, euro ? 1 : cfg.minH2h),
     levelSeason(homeId, awayId, homeHistory, awayHistory, nowMs, cfg, fixture.league),
@@ -723,23 +743,17 @@ function createEspnProvider({ dataDir, fetchImpl = fetch, leagues = LEAGUES, con
     async getFixtures(dateStr) {
       // ESPN accepts an inclusive YYYYMMDD-YYYYMMDD range. One request per league
       // avoids tripling the daily scoreboard traffic and reduces rate-limit failures.
-      const firstDate = shiftDate(dateStr, -1);
-      const lastDate = shiftDate(dateStr, 1);
-      const jobs = leagues.map(league => ({ league, dates: `${firstDate}-${lastDate}` }));
+      // ESPN rejects the date-range form (HTTP 400), so ask day by day. An Athens calendar day only touches two UTC days.
+      const days = [shiftDate(dateStr, -1), dateStr];
+      const jobs = leagues.map(league => ({ league }));
 
       const results = await Promise.all(jobs.map(async job => {
         let responseStatus = null;
         try {
-          let data = await limited(() => espnJson(`/${job.league}/scoreboard?dates=${job.dates}&limit=500`, status => { responseStatus = status; }));
-          if (data === null) {
-            // ESPN answers 400 to the date-range form; one request per day works (checked 2026-12-08).
-            const days = [firstDate, dateStr, lastDate];
-            const parts = await Promise.all(days.map(day => limited(() => espnJson(`/${job.league}/scoreboard?dates=${day.replace(/-/g, '')}`, status => { responseStatus = status; }))));
-            const events = [];
-            for (const part of parts) if (part && part.events) events.push(...part.events);
-            data = parts.some(Boolean) ? { events } : null;
-          }
-          return { ...job, data, responseStatus };
+          const parts = await Promise.all(days.map(day => limited(() => espnJson(`/${job.league}/scoreboard?dates=${day.replace(/-/g, '')}`, status => { responseStatus = status; }))));
+          const events = [];
+          for (const part of parts) if (part && part.events) events.push(...part.events);
+          return { ...job, data: parts.some(Boolean) ? { events } : null, responseStatus };
         } catch (err) {
           return { ...job, data: null, responseStatus, error: err };
         }
@@ -822,7 +836,7 @@ function createEspnProvider({ dataDir, fetchImpl = fetch, leagues = LEAGUES, con
         return matches;
       };
       const own = await schedule(league);
-      if (!EUROPEAN.has(league)) return own;
+      if (!CUP_LIKE.has(league)) return own;
       // European club: add the matches of its domestic league, found through the team record.
       let domestic = null;
       try {
@@ -836,7 +850,7 @@ function createEspnProvider({ dataDir, fetchImpl = fetch, leagues = LEAGUES, con
         }
         domestic = info.domestic;
       } catch (_) { /* without the domestic league only the European games count */ }
-      if (!domestic || EUROPEAN.has(domestic) || !/^[a-z]{3}\.\d$/.test(domestic)) return own;
+      if (!domestic || CUP_LIKE.has(domestic) || !/^[a-z]{3}\.(w\.)?\d$/.test(domestic)) return own;
       const home = await schedule(domestic).catch(() => []);
       return [...own, ...home];
     }
@@ -1138,5 +1152,5 @@ if (require.main === module) {
 module.exports = {
   createApp, createEspnProvider, createFootballDataProvider, buildPicks, buildPicksWithFallback, withProviderFallback, evaluateFixture, parseFixture, parseFinishedMatch,
   mergeFixtureLists, sameTeam, teamTokens,
-  rates, combine, resultFor, athensParts, shiftDate, DEFAULTS, LEAGUES, EUROPEAN, CALENDAR_YEAR, buildReports, seasonStartMs, drawStreak
+  rates, combine, resultFor, athensParts, shiftDate, DEFAULTS, LEAGUES, EUROPEAN, CUP_LIKE, CALENDAR_YEAR, buildReports, seasonStartMs, drawStreak
 };
