@@ -262,7 +262,7 @@ test('getFixtures keeps only upcoming games on the Athens date and reports unava
   assert.equal(r.failedLeagues.length, LEAGUES.length - 1);
 });
 
-test('getFixtures makes one ranged scoreboard request per league and sends a browser-compatible user agent', async () => {
+test('getFixtures asks the two UTC days an Athens day touches, one request per league and day, with a browser-compatible user agent', async () => {
   const calls = [];
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'trine-'));
   const provider = createEspnProvider({
@@ -274,8 +274,8 @@ test('getFixtures makes one ranged scoreboard request per league and sends a bro
     nowFn: () => NOW
   });
   const result = await provider.getFixtures('2026-12-03');
-  assert.equal(calls.length, LEAGUES.length);
-  assert.ok(calls.every(x => /dates=20261202-20261204&limit=500/.test(x.url)));
+  assert.equal(calls.length, LEAGUES.length * 2);
+  assert.ok(calls.every(x => /dates=2026120[23]$/.test(x.url)));
   assert.ok(calls.every(x => !Object.hasOwn(x.options.headers, 'user-agent')));
   assert.equal(result.okLeagues.length, LEAGUES.length);
   assert.deepEqual(result.fixtures, []);
@@ -654,4 +654,11 @@ test('POST /api/settle returns real results only and /api/history lists days', a
   assert.equal(an.enough, false);
   assert.equal((await request(port, 'GET', '/api/history')).status, 200);
   await app.stop();
+});
+
+test('every configured league is unique, cups are cup-like and ordinary leagues are not', () => {
+  const { CUP_LIKE } = require('../server.js');
+  assert.equal(new Set(LEAGUES).size, LEAGUES.length);
+  for (const cup of ['eng.league_cup', 'eng.fa', 'esp.copa_del_rey', 'conmebol.libertadores', 'uefa.champions']) assert.ok(CUP_LIKE.has(cup) && LEAGUES.includes(cup), cup);
+  for (const lg of ['eng.1', 'eng.3', 'eng.5', 'eng.w.1', 'usa.nwsl']) assert.ok(!CUP_LIKE.has(lg) && LEAGUES.includes(lg), lg);
 });
