@@ -46,6 +46,8 @@ const CUPS = [
   'chi.copa_chi', 'col.copa', 'bol.copa', 'ksa.kings.cup', 'usa.usl.l1.cup', 'uefa.super_cup',
   'conmebol.libertadores', 'conmebol.sudamericana', 'concacaf.champions', 'concacaf.champions_cup', 'concacaf.leagues.cup',
   'afc.champions', 'afc.cup', 'caf.champions', 'caf.confed',
+  'eng.charity', 'esp.super_cup', 'ita.super_cup', 'fra.super_cup', 'ger.super_cup', 'ned.supercup', 'esp.joan_gamper', 'arg.supercopa', 'arg.copa_de_la_superliga',
+  'arg.trofeo_de_la_campeones', 'bra.supercopa_do_brazil', 'chi.super_cup', 'col.superliga', 'par.1.supercopa', 'mex.campeon', 'campeones.cup', 'concacaf.central.american.cup',
   'eng.w.fa', 'eng.w.league_cup', 'esp.copa_de_la_reina', 'uefa.wchampions', 'uefa.w.europa', 'ned.w.knvb_cup', 'usa.nwsl.cup'
 ];
 
@@ -166,7 +168,8 @@ function levelHistory(homeId, awayId, homeHistory, cfg, minMeetings = cfg.minH2h
 const CALENDAR_YEAR = new Set(['arg.1', 'bra.1', 'col.1', 'chi.1', 'uru.1', 'ecu.1', 'par.1', 'per.1', 'nor.1', 'swe.1', 'fin.1', 'jpn.1', 'usa.1', 'irl.1', 'chn.1', 'ven.1', 'bol.1', 'bra.2', 'arg.2', 'uru.2', 'usa.usl.1',
   'arg.3', 'usa.usl.l1', 'bra.camp.carioca', 'bra.camp.paulista', 'bra.camp.gaucho', 'bra.camp.mineiro', 'usa.nwsl', 'usa.w.usl.1', 'can.w.nsl',
   'conmebol.libertadores', 'conmebol.sudamericana', 'concacaf.champions', 'concacaf.champions_cup', 'concacaf.leagues.cup', 'usa.open', 'usa.usl.l1.cup', 'usa.nwsl.cup',
-  'arg.copa', 'bra.copa_do_brazil', 'chi.copa_chi', 'col.copa', 'bol.copa']);
+  'arg.copa', 'bra.copa_do_brazil', 'chi.copa_chi', 'col.copa', 'bol.copa',
+  'arg.supercopa', 'arg.copa_de_la_superliga', 'arg.trofeo_de_la_campeones', 'bra.supercopa_do_brazil', 'chi.super_cup', 'col.superliga', 'par.1.supercopa', 'mex.campeon', 'concacaf.central.american.cup']);
 
 function seasonStartMs(nowMs, league = null, tz = DEFAULTS.tz) {
   const p = athensParts(nowMs, tz);
