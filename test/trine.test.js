@@ -662,3 +662,15 @@ test('every configured league is unique, cups are cup-like and ordinary leagues 
   for (const cup of ['eng.league_cup', 'eng.fa', 'esp.copa_del_rey', 'conmebol.libertadores', 'uefa.champions']) assert.ok(CUP_LIKE.has(cup) && LEAGUES.includes(cup), cup);
   for (const lg of ['eng.1', 'eng.3', 'eng.5', 'eng.w.1', 'usa.nwsl']) assert.ok(!CUP_LIKE.has(lg) && LEAGUES.includes(lg), lg);
 });
+
+test('highlightly scan is disabled without key, capped, and summarizes leagues', async () => {
+  const { createHighlightlyScan } = require('../providers/highlightly-scan');
+  await assert.rejects(createHighlightlyScan({ key: '' }).scan('2026-12-15'), /not set/);
+  let calls = 0;
+  const fetchImpl = async () => { calls += 1; return { ok: true, json: async () => ({ data: [{ league: { id: 1, name: 'A' }, country: { name: 'Cyprus' }, homeTeam: { id: 1, name: 'X' }, awayTeam: { id: 2, name: 'Y' } }], pagination: { totalCount: 1 }, plan: { tier: 'BASIC' } }) }; };
+  const s = createHighlightlyScan({ key: 'k', fetchImpl, dailyCap: 1 });
+  const v = await s.scan('2026-12-15');
+  assert.equal(v.leagues[0].country, 'Cyprus');
+  await assert.rejects(s.scan('2026-12-16'), /cap reached/);
+  assert.equal(calls, 1);
+});

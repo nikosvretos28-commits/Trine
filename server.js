@@ -26,6 +26,7 @@ const { settlePick, pendingByDate, pickKey } = require('./lib/settle');
 const { analyze } = require('./lib/analyst');
 const zlib = require('node:zlib');
 const { createSofascoreScan } = require('./providers/sofascore-scan');
+const { createHighlightlyScan } = require('./providers/highlightly-scan');
 const { createSofascoreRefereeProvider } = require('./providers/sofascore-referee');
 const { createWhistleIqProvider } = require('./providers/whistleiq');
 const { createFootballDataProvider } = require('./providers/football-data');
@@ -885,6 +886,7 @@ function createApp(options = {}) {
   const providers = options.providers || [primaryProvider, fallbackProvider].filter(Boolean);
   const provider = primaryProvider;
   const sofaScan = options.sofaScan || createSofascoreScan();
+  const hlScan = options.hlScan || createHighlightlyScan();
   const refereeProvider = options.refereeProvider || (process.env.REFEREE_PROVIDER === 'sofascore' ? createSofascoreRefereeProvider() : null);
   const whistleIqProvider = options.whistleIqProvider || (process.env.WHISTLEIQ_RAPIDAPI_KEY ? createWhistleIqProvider() : null);
   const adminToken = options.adminToken !== undefined ? options.adminToken : (process.env.ADMIN_TOKEN || '');
@@ -1064,6 +1066,16 @@ function createApp(options = {}) {
         }
         sendJson(res, 200, { settled });
       }).catch(() => sendJson(res, 400, { error: 'bad request' }));
+      return;
+    }
+    if (pathname === '/api/hl-scan' && isRead) {
+      const sp = new URL(req.url, 'http://localhost').searchParams;
+      const q = sp.get('date');
+      const date = /^\d{4}-\d{2}-\d{2}$/.test(q || '') ? q : athensParts(nowFn(), cfg.tz).date;
+      if (!hlScan.enabled) return sendJson(res, 200, { reachable: false, source: 'Highlightly', error: 'HIGHLIGHTLY_KEY is not set' });
+      hlScan.scan(date, { pages: Number(sp.get('pages')) || 1, h2h: sp.get('h2h') === '1' })
+        .then(data => sendJson(res, 200, { reachable: true, source: 'Highlightly (free plan), diagnostic only', ...data }))
+        .catch(err => sendJson(res, 200, { reachable: false, source: 'Highlightly', error: String(err.message || err) }));
       return;
     }
     if (pathname === '/api/sofa-scan' && isRead) {
