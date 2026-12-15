@@ -1,0 +1,67 @@
+'use strict';
+
+// Read-only diagnostic for the optional Highlightly source. It changes nothing and feeds no picks.
+// Purpose: show, from real data, how many matches/leagues the free plan really returns and whether
+// head-to-head history is usable, BEFORE we decide to build it into the analysis.
+// The free plan allows 100 requests/day, so every call is counted, capped and cached.
+const BASE = 'https://soccer.highlightly.net';
+
+function summarize(matches) {
+  const map = new Map();
+  for (const m of matches || []) {
+    const l = m && m.league; if (!l) continue;
+    const key = `${(m.country && m.country.name) || ''}|${l.name}`;
+    if (!map.has(key)) map.set(key, { country: (m.country && m.country.name) || null, league: l.name, leagueId: l.id != null ? l.id : null, matches: 0, example: null });
+    const row = map.get(key); row.matches += 1;
+    if (!row.example && m.homeTeam && m.awayTeam) row.example = `${m.homeTeam.name} – ${m.awayTeam.name}`;
+  }
+  return [...map.values()].sort((a, b) => String(a.country).localeCompare(String(b.country)) || String(a.league).localeCompare(String(b.league)));
+}
+
+function createHighlightlyScan({ key = process.env.HIGHLIGHTLY_KEY, fetchImpl = fetch, timeoutMs = 15000, nowFn = Date.now, ttlMs = 6 * 3600 * 1000, dailyCap = 20 } = {}) {
+  const cache = new Map();
+  let day = '', used = 0;
+  async function call(path, params) {
+    const today = new Date(nowFn()).toISOString().slice(0, 10);
+    if (day !== today) { day = today; used = 0; }
+    if (used >= dailyCap) throw new Error(`Highlightly diagnostic cap reached (${dailyCap}/day, to protect the 100/day free quota)`);
+    used += 1;
+    const url = `${BASE}${path}?${new URLSearchParams(params)}`;
+    const response = await fetchImpl(url, { headers: { accept: 'application/json', 'x-rapidapi-key': key }, signal: AbortSignal.timeout(timeoutMs) });
+    if (!response.ok) throw new Error(`Highlightly HTTP ${response.status}`);
+    return response.json();
+  }
+  return {
+    enabled: Boolean(key),
+    async scan(date, { pages = 1, h2h = false } = {}) {
+      if (!key) throw new Error('HIGHLIGHTLY_KEY is not set');
+      const ck = `${date}|${pages}|${h2h}`;
+      const hit = cache.get(ck);
+      if (hit && nowFn() - hit.at < ttlMs) return hit.value;
+      const matches = []; let totalCount = null, plan = null;
+      for (let p = 0; p < Math.min(pages, 5); p += 1) {
+        const data = await call('/matches', { date, limit: 100, offset: p * 100 });
+        const list = Array.isArray(data && data.data) ? data.data : [];
+        matches.push(...list);
+        totalCount = data && data.pagination ? data.pagination.totalCount : totalCount;
+        plan = data && data.plan ? data.plan : plan;
+        if (list.length < 100) break;
+      }
+      const value = { date, fetched: matches.length, totalCount, plan, leagues: summarize(matches), requestsUsedToday: used, dailyCap };
+      if (h2h) {
+        const m = matches.find(x => x && x.homeTeam && x.awayTeam);
+        if (m) {
+          try {
+            const data = await call('/head-2-head', { teamIdOne: m.homeTeam.id, teamIdTwo: m.awayTeam.id });
+            const list = Array.isArray(data) ? data : (data && data.data) || [];
+            value.h2h = { for: `${m.homeTeam.name} – ${m.awayTeam.name}`, matches: list.length, sample: list.slice(0, 3).map(x => `${x.date} ${x.homeTeam && x.homeTeam.name} ${(x.state && x.state.score && x.state.score.current) || '?'} ${x.awayTeam && x.awayTeam.name}`) };
+          } catch (err) { value.h2h = { error: String(err.message || err) }; }
+        }
+      }
+      cache.set(ck, { at: nowFn(), value });
+      return value;
+    }
+  };
+}
+
+module.exports = { createHighlightlyScan, summarize };
