@@ -33,9 +33,9 @@ function createHighlightlyScan({ key = process.env.HIGHLIGHTLY_KEY, fetchImpl = 
   }
   return {
     enabled: Boolean(key),
-    async scan(date, { pages = 1, h2h = false } = {}) {
+    async scan(date, { pages = 1, h2h = false, leagueId = null } = {}) {
       if (!key) throw new Error('HIGHLIGHTLY_KEY is not set');
-      const ck = `${date}|${pages}|${h2h}`;
+      const ck = `${date}|${pages}|${h2h}|${leagueId}`;
       const hit = cache.get(ck);
       if (hit && nowFn() - hit.at < ttlMs) return hit.value;
       const matches = []; let totalCount = null, plan = null;
@@ -49,13 +49,26 @@ function createHighlightlyScan({ key = process.env.HIGHLIGHTLY_KEY, fetchImpl = 
       }
       const value = { date, fetched: matches.length, totalCount, plan, leagues: summarize(matches), requestsUsedToday: used, dailyCap };
       if (h2h) {
-        const m = matches.find(x => x && x.homeTeam && x.awayTeam);
+        const m = matches.find(x => x && x.homeTeam && x.awayTeam && (leagueId == null || String(x.league && x.league.id) === String(leagueId)));
         if (m) {
           try {
             const data = await call('/head-2-head', { teamIdOne: m.homeTeam.id, teamIdTwo: m.awayTeam.id });
             const list = Array.isArray(data) ? data : (data && data.data) || [];
             value.h2h = { for: `${m.homeTeam.name} – ${m.awayTeam.name}`, matches: list.length, sample: list.slice(0, 3).map(x => `${x.date} ${x.homeTeam && x.homeTeam.name} ${(x.state && x.state.score && x.state.score.current) || '?'} ${x.awayTeam && x.awayTeam.name}`) };
           } catch (err) { value.h2h = { error: String(err.message || err) }; }
+          // Probe the other two history levels for the same fixture (counts only, to see if the free plan has depth).
+          const brief = list => (Array.isArray(list) ? list : (list && list.data) || []);
+          const fmt = x => `${String(x.date || '').slice(0, 10)} ${x.homeTeam && x.homeTeam.name} ${(x.state && x.state.score && x.state.score.current) || '?'} ${x.awayTeam && x.awayTeam.name}`;
+          try {
+            const last = await call('/last-five-games', { teamId: m.homeTeam.id });
+            const l = brief(last);
+            value.lastFive = { team: m.homeTeam.name, shape: Array.isArray(last) ? 'array' : Object.keys(last || {}), count: l.length, sample: l.slice(0, 3).map(fmt) };
+          } catch (err) { value.lastFive = { error: String(err.message || err) }; }
+          try {
+            const season = await call('/matches', { homeTeamId: m.homeTeam.id, season: (m.league && m.league.season) || '', limit: 100 });
+            const l = brief(season);
+            value.teamSeason = { team: m.homeTeam.name, season: m.league && m.league.season, count: l.length, totalCount: season && season.pagination ? season.pagination.totalCount : null, sample: l.slice(0, 3).map(fmt) };
+          } catch (err) { value.teamSeason = { error: String(err.message || err) }; }
         }
       }
       cache.set(ck, { at: nowFn(), value });

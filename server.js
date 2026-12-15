@@ -1073,7 +1073,7 @@ function createApp(options = {}) {
       const q = sp.get('date');
       const date = /^\d{4}-\d{2}-\d{2}$/.test(q || '') ? q : athensParts(nowFn(), cfg.tz).date;
       if (!hlScan.enabled) return sendJson(res, 200, { reachable: false, source: 'Highlightly', error: 'HIGHLIGHTLY_KEY is not set' });
-      hlScan.scan(date, { pages: Number(sp.get('pages')) || 1, h2h: sp.get('h2h') === '1' })
+      hlScan.scan(date, { pages: Number(sp.get('pages')) || 1, h2h: sp.get('h2h') === '1', leagueId: sp.get('leagueId') })
         .then(data => sendJson(res, 200, { reachable: true, source: 'Highlightly (free plan), diagnostic only', ...data }))
         .catch(err => sendJson(res, 200, { reachable: false, source: 'Highlightly', error: String(err.message || err) }));
       return;
