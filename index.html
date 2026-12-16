@@ -544,6 +544,15 @@ details.x ul { margin: 10px 0 0; padding-left: 18px; color: var(--muted); font-s
     }).join("") + "</ul>";
   }
 
+  function renderWhy(d) {
+    var items = d.insufficientDetail || [];
+    if (!items.length) return "";
+    var m = (d.stats && d.stats.missing) || {};
+    var L = { h2h: "ιστορικό", season: "σεζόν", form: "φόρμα" };
+    return '<details class="x why"><summary>Γιατί δεν κρίθηκαν ' + items.length + ' αγώνες · λείπει ιστορικό: ' + (m.h2h || 0) + ' · σεζόν: ' + (m.season || 0) + ' · φόρμα: ' + (m.form || 0) + '</summary><ul>' +
+      items.map(function (x) { return "<li>" + esc(x.home) + " – " + esc(x.away) + " (" + esc(LG[x.league] || x.league) + "): λείπει " + x.missing.map(function (k) { return L[k]; }).join(", ") + " · συναντήσεις " + x.meetings + " · αγώνες στο αρχείο " + x.homeGames + "/" + x.awayGames + "</li>"; }).join("") + "</ul></details>";
+  }
+
   function renderExtra(items) {
     if (!items || !items.length) return "";
     var groups = {}, order = [];
@@ -751,7 +760,7 @@ details.x ul { margin: 10px 0 0; padding-left: 18px; color: var(--muted); font-s
   var CACHE_KEY = "trine-last-v1";
   function saveCache(d) {
     try {
-      localStorage.setItem(CACHE_KEY, JSON.stringify({ date: d.date, fixtures: d.fixtures, matches: d.matches, ippoAlert: d.ippoAlert, bookAlert: d.bookAlert, nearMisses: d.nearMisses, streakDraws: d.streakDraws, reports: d.reports, extraFixtures: d.extraFixtures, unmatched: d.unmatched, savedAt: Date.now() }));
+      localStorage.setItem(CACHE_KEY, JSON.stringify({ date: d.date, fixtures: d.fixtures, matches: d.matches, ippoAlert: d.ippoAlert, bookAlert: d.bookAlert, nearMisses: d.nearMisses, streakDraws: d.streakDraws, reports: d.reports, extraFixtures: d.extraFixtures, insufficientDetail: d.insufficientDetail, stats: d.stats, unmatched: d.unmatched, savedAt: Date.now() }));
     } catch (e) {}
   }
   function readCache() {
@@ -922,7 +931,7 @@ details.x ul { margin: 10px 0 0; padding-left: 18px; color: var(--muted); font-s
     view = d;
     renderTape(d.matches);
     $("matches").innerHTML = renderMatches(d.matches || []);
-    if ($("extraFx")) $("extraFx").innerHTML = renderExtra(d.extraFixtures);
+    if ($("extraFx")) $("extraFx").innerHTML = renderExtra(d.extraFixtures) + renderWhy(d);
     $("ippo").innerHTML = list(d.ippoAlert || [], false);
     $("book").innerHTML = list(d.bookAlert || [], true);
     $("reports").innerHTML = reports(d.reports);

@@ -236,7 +236,13 @@ function evaluateFixture(fixture, homeHistory, awayHistory, nowMs, cfg) {
       ...(streaks.away >= STREAK_MIN ? [{ name: fixture.away.name, n: streaks.away, side: 'away' }] : [])
     ]
   } : null;
-  if (gating.some(l => !l)) return { ippo: null, book: null, streak: streakEntry, reason: 'insufficient_history' };
+  if (gating.some(l => !l)) {
+    const names = ['h2h', 'season', 'form'];
+    const missing = levels.map((l, i) => (!l && !(euro && i === 0) ? names[i] : null)).filter(Boolean);
+    const meetings = homeHistory.filter(m => (m.homeId === homeId && m.awayId === awayId) || (m.homeId === awayId && m.awayId === homeId)).length;
+    const depth = { meetings, homeGames: homeHistory.length, awayGames: awayHistory.length };
+    return { ippo: null, book: null, streak: streakEntry, reason: 'insufficient_history', missing, depth };
+  }
 
   const notes = [];
   if (streaks.home >= 2) notes.push(`${fixture.home.name}: ${streaks.home} ισοπαλίες στη σειρά`);
@@ -434,6 +440,8 @@ async function buildPicksWithFallback(providers, dateStr, nowMs, cfg, onProvider
   const nearAll = [];
   const streakAll = [];
   let insufficient = 0;
+  const insufficientDetail = [];
+  const missingCount = { h2h: 0, season: 0, form: 0 };
 
   const histories = new Map();
   const history = (name, league, teamId) => {
@@ -462,6 +470,10 @@ async function buildPicksWithFallback(providers, dateStr, nowMs, cfg, onProvider
           if (result.book) bookAll.push(result.book);
           if (result.near) nearAll.push(result.near);
           return;
+        }
+        if (!insufficientSeen && result.missing) {
+          result.missing.forEach(k => { missingCount[k] += 1; });
+          insufficientDetail.push({ home: fixture.home.name, away: fixture.away.name, league: fixture.league, missing: result.missing, ...result.depth });
         }
         insufficientSeen = true;
         reasons.push(`${fixture.provider}: ${result.reason}`);
@@ -505,7 +517,8 @@ async function buildPicksWithFallback(providers, dateStr, nowMs, cfg, onProvider
     streakDraws: topStreaks(streakAll, cfg.maxPerList),
     unmatched,
     skipped,
-    stats: { analysed: entries.length - unmatched.length - skipped.length, insufficientHistory: insufficient },
+    stats: { analysed: entries.length - unmatched.length - skipped.length, insufficientHistory: insufficient, missing: missingCount },
+    insufficientDetail: insufficientDetail.sort((a, b) => String(a.league).localeCompare(String(b.league))).slice(0, 150),
     coverage: {
       provider: available.map(s => s.name).join('+'),
       ok: okLeagues,
