@@ -685,3 +685,11 @@ test('highlightly extra schedule drops matches already known and never carries h
   assert.equal(out[0].home, 'Digenis');
   assert.deepEqual(await createHighlightlyExtra({ key: '' }).getExtra('2026-12-16', [], () => false), []);
 });
+
+test('insufficient history reports which level is missing', () => {
+  const home = { id: 'a', name: 'A' }, away = { id: 'b', name: 'B' };
+  const r = evaluateFixture({ home, away, league: 'eng.1', kickoff: '2026-12-16T20:00:00Z' }, [], [], Date.parse('2026-12-16T10:00:00Z'), cfg);
+  assert.equal(r.reason, 'insufficient_history');
+  assert.deepEqual(r.missing, ['h2h', 'season', 'form']);
+  assert.equal(r.depth.meetings, 0);
+});
