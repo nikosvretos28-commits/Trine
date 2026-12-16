@@ -674,3 +674,14 @@ test('highlightly scan is disabled without key, capped, and summarizes leagues',
   await assert.rejects(s.scan('2026-12-16'), /cap reached/);
   assert.equal(calls, 1);
 });
+
+test('highlightly extra schedule drops matches already known and never carries history', async () => {
+  const { createHighlightlyExtra } = require('../providers/highlightly-scan');
+  const mk = (h, a, id) => ({ date: '2026-12-16T18:00:00Z', homeTeam: { name: h }, awayTeam: { name: a }, league: { name: 'L' + id }, country: { name: 'Cyprus' } });
+  const fetchImpl = async () => ({ ok: true, json: async () => ({ data: [mk('Omonia', 'Apoel', 1), mk('Digenis', 'Asil', 2)] }) });
+  const ex = createHighlightlyExtra({ key: 'k', fetchImpl });
+  const out = await ex.getExtra('2026-12-16', [{ home: 'Omonia FC', away: 'APOEL', kickoff: '2026-12-16T18:00:00Z' }], (a, b) => a.toLowerCase().includes(b.toLowerCase().split(' ')[0]) || b.toLowerCase().includes(a.toLowerCase().split(' ')[0]));
+  assert.equal(out.length, 1);
+  assert.equal(out[0].home, 'Digenis');
+  assert.deepEqual(await createHighlightlyExtra({ key: '' }).getExtra('2026-12-16', [], () => false), []);
+});

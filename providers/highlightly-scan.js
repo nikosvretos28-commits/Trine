@@ -77,4 +77,43 @@ function createHighlightlyScan({ key = process.env.HIGHLIGHTLY_KEY, fetchImpl = 
   };
 }
 
-module.exports = { createHighlightlyScan, summarize };
+// Schedule-only supplement: matches of competitions the main source does not list.
+// It carries NO history, so these matches can never become a pick. Max 3 requests per date, cached.
+function createHighlightlyExtra({ key = process.env.HIGHLIGHTLY_KEY, fetchImpl = fetch, timeoutMs = 15000, nowFn = Date.now, ttlMs = 3 * 3600 * 1000, maxPages = 3, tz = 'Europe/Athens' } = {}) {
+  const cache = new Map();
+  return {
+    enabled: Boolean(key),
+    async getExtra(date, known, sameTeam) {
+      if (!key) return [];
+      const hit = cache.get(date);
+      let all;
+      if (hit && nowFn() - hit.at < ttlMs) all = hit.value;
+      else {
+        all = [];
+        for (let p = 0; p < maxPages; p += 1) {
+          const url = `${BASE}/matches?${new URLSearchParams({ date, timezone: tz, limit: 100, offset: p * 100 })}`;
+          const response = await fetchImpl(url, { headers: { accept: 'application/json', 'x-rapidapi-key': key }, signal: AbortSignal.timeout(timeoutMs) });
+          if (!response.ok) throw new Error(`Highlightly HTTP ${response.status}`);
+          const data = await response.json();
+          const list = Array.isArray(data && data.data) ? data.data : [];
+          all.push(...list);
+          if (list.length < 100) break;
+        }
+        cache.set(date, { at: nowFn(), value: all });
+      }
+      const out = [];
+      for (const m of all) {
+        if (!m || !m.homeTeam || !m.awayTeam || !m.homeTeam.name || !m.awayTeam.name || !m.league) continue;
+        const kickoffMs = Date.parse(m.date || '');
+        if (!Number.isFinite(kickoffMs)) continue;
+        const dup = (known || []).some(k => Math.abs(Date.parse(k.kickoff) - kickoffMs) <= 6 * 3600 * 1000 &&
+          ((sameTeam(k.home, m.homeTeam.name) && sameTeam(k.away, m.awayTeam.name)) || (sameTeam(k.home, m.awayTeam.name) && sameTeam(k.away, m.homeTeam.name))));
+        if (dup) continue;
+        out.push({ country: (m.country && m.country.name) || '', league: m.league.name, home: m.homeTeam.name, away: m.awayTeam.name, kickoff: new Date(kickoffMs).toISOString() });
+      }
+      return out.sort((a, b) => a.kickoff.localeCompare(b.kickoff) || a.country.localeCompare(b.country));
+    }
+  };
+}
+
+module.exports = { createHighlightlyScan, createHighlightlyExtra, summarize };

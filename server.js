@@ -26,7 +26,7 @@ const { settlePick, pendingByDate, pickKey } = require('./lib/settle');
 const { analyze } = require('./lib/analyst');
 const zlib = require('node:zlib');
 const { createSofascoreScan } = require('./providers/sofascore-scan');
-const { createHighlightlyScan } = require('./providers/highlightly-scan');
+const { createHighlightlyScan, createHighlightlyExtra } = require('./providers/highlightly-scan');
 const { createSofascoreRefereeProvider } = require('./providers/sofascore-referee');
 const { createWhistleIqProvider } = require('./providers/whistleiq');
 const { createFootballDataProvider } = require('./providers/football-data');
@@ -887,6 +887,7 @@ function createApp(options = {}) {
   const provider = primaryProvider;
   const sofaScan = options.sofaScan || createSofascoreScan();
   const hlScan = options.hlScan || createHighlightlyScan();
+  const hlExtra = options.hlExtra || createHighlightlyExtra();
   const refereeProvider = options.refereeProvider || (process.env.REFEREE_PROVIDER === 'sofascore' ? createSofascoreRefereeProvider() : null);
   const whistleIqProvider = options.whistleIqProvider || (process.env.WHISTLEIQ_RAPIDAPI_KEY ? createWhistleIqProvider() : null);
   const adminToken = options.adminToken !== undefined ? options.adminToken : (process.env.ADMIN_TOKEN || '');
@@ -952,6 +953,8 @@ function createApp(options = {}) {
         try { picks.reports = await buildReports(picks.matches || [], startedAt, csvLoader, log); }
         catch (err) { log('pre-match reports failed:', String(err && err.message || err)); picks.reports = []; }
       }
+      try { picks.extraFixtures = await hlExtra.getExtra(dateStr, picks.matches || [], sameTeam); }
+      catch (err) { log('extra schedule failed:', String(err && err.message || err)); picks.extraFixtures = []; }
       state.picks = picks;
       state.lastError = null;
       try {

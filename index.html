@@ -366,7 +366,7 @@ details.x ul { margin: 10px 0 0; padding-left: 18px; color: var(--muted); font-s
     <section id="s-near"><div class="sh"><span class="no">03</span><h2>Σχεδόν πρόταση</h2><span class="note">δεν είναι προτάσεις: λείπει ένα επίπεδο</span></div><div id="near"></div></section>
     <section id="s-rep"><div class="sh"><span class="no">04</span><h2>Προ-αγωνιστικό δελτίο</h2><span class="note">κύρια πρωταθλήματα: στατιστικά ομάδων</span></div><div id="reports"></div></section>
     <section id="s-ref"><div class="sh"><span class="no">05</span><h2>Διαιτητές</h2><span class="note">διορισμοί και διαθέσιμα στατιστικά</span></div><div id="referees"><div class="empty">Φόρτωση στοιχείων διαιτητών…</div></div></section>
-    <section id="s-m"><div class="sh"><span class="no">06</span><h2>Αγώνες ημέρας</h2><span class="note">όλοι οι πραγματικοί αγώνες που επέστρεψε η πηγή</span></div><div id="matches"></div></section>
+    <section id="s-m"><div class="sh"><span class="no">06</span><h2>Αγώνες ημέρας</h2><span class="note">όλοι οι πραγματικοί αγώνες που επέστρεψε η πηγή</span></div><div id="matches"></div><div id="extraFx"></div></section>
     <div id="extra"></div>
   </main>
   <div class="foot">
@@ -542,6 +542,15 @@ details.x ul { margin: 10px 0 0; padding-left: 18px; color: var(--muted); font-s
       var t = time(x.kickoff);
       return '<li class="tile"><span class="tm">' + (t || "--:--") + "</span><div><b>" + esc(x.home) + " – " + esc(x.away) + "</b><small>" + esc(LG[x.league] || x.league) + "</small></div></li>";
     }).join("") + "</ul>";
+  }
+
+  function renderExtra(items) {
+    if (!items || !items.length) return "";
+    var groups = {}, order = [];
+    items.forEach(function (x) { var k = (x.country ? x.country + " · " : "") + x.league; if (!groups[k]) { groups[k] = []; order.push(k); } groups[k].push(x); });
+    return '<details class="x extra"><summary>Επιπλέον πρωταθλήματα — μόνο πρόγραμμα (' + items.length + ' αγώνες, ' + order.length + ' διοργανώσεις)</summary>' +
+      '<p class="note">Δεν υπάρχει ιστορικό για αυτούς τους αγώνες, γι\u2019 αυτό δεν μπαίνουν σε πρόταση.</p><ul class="tiles">' +
+      items.map(function (x) { var t = time(x.kickoff); return '<li class="tile"><span class="tm">' + (t || "--:--") + "</span><div><b>" + esc(x.home) + " – " + esc(x.away) + "</b><small>" + esc((x.country ? x.country + " · " : "") + x.league) + "</small></div></li>"; }).join("") + "</ul></details>";
   }
 
   /* ---------- προ-αγωνιστικό ---------- */
@@ -742,7 +751,7 @@ details.x ul { margin: 10px 0 0; padding-left: 18px; color: var(--muted); font-s
   var CACHE_KEY = "trine-last-v1";
   function saveCache(d) {
     try {
-      localStorage.setItem(CACHE_KEY, JSON.stringify({ date: d.date, fixtures: d.fixtures, matches: d.matches, ippoAlert: d.ippoAlert, bookAlert: d.bookAlert, nearMisses: d.nearMisses, streakDraws: d.streakDraws, reports: d.reports, unmatched: d.unmatched, savedAt: Date.now() }));
+      localStorage.setItem(CACHE_KEY, JSON.stringify({ date: d.date, fixtures: d.fixtures, matches: d.matches, ippoAlert: d.ippoAlert, bookAlert: d.bookAlert, nearMisses: d.nearMisses, streakDraws: d.streakDraws, reports: d.reports, extraFixtures: d.extraFixtures, unmatched: d.unmatched, savedAt: Date.now() }));
     } catch (e) {}
   }
   function readCache() {
@@ -913,6 +922,7 @@ details.x ul { margin: 10px 0 0; padding-left: 18px; color: var(--muted); font-s
     view = d;
     renderTape(d.matches);
     $("matches").innerHTML = renderMatches(d.matches || []);
+    if ($("extraFx")) $("extraFx").innerHTML = renderExtra(d.extraFixtures);
     $("ippo").innerHTML = list(d.ippoAlert || [], false);
     $("book").innerHTML = list(d.bookAlert || [], true);
     $("reports").innerHTML = reports(d.reports);
