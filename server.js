@@ -225,7 +225,10 @@ function evaluateFixture(fixture, homeHistory, awayHistory, nowMs, cfg) {
     levelSeason(homeId, awayId, homeHistory, awayHistory, nowMs, cfg, fixture.league),
     levelForm(homeId, awayId, homeHistory, awayHistory, nowMs, cfg)
   ];
-  const gating = euro ? levels.slice(1) : levels;
+  // Head-to-head is calculated and shown whenever enough old league meetings exist (minH2h, or any meeting in
+  // European/cup ties), and counts in the score for domestic leagues. It never blocks a pick: the season and form
+  // levels decide.
+  const gating = levels.slice(1);
   const streaks = { home: drawStreak(homeHistory, homeId, nowMs), away: drawStreak(awayHistory, awayId, nowMs) };
   // Separate signal, independent of the three levels: a team that comes from STREAK_MIN or more draws in a row.
   const streakEntry = Math.max(streaks.home, streaks.away) >= STREAK_MIN ? {
@@ -238,7 +241,7 @@ function evaluateFixture(fixture, homeHistory, awayHistory, nowMs, cfg) {
   } : null;
   if (gating.some(l => !l)) {
     const names = ['h2h', 'season', 'form'];
-    const missing = levels.map((l, i) => (!l && !(euro && i === 0) ? names[i] : null)).filter(Boolean);
+    const missing = levels.map((l, i) => (!l && i > 0 ? names[i] : null)).filter(Boolean);
     const meetings = homeHistory.filter(m => (m.homeId === homeId && m.awayId === awayId) || (m.homeId === awayId && m.awayId === homeId)).length;
     const depth = { meetings, homeGames: homeHistory.length, awayGames: awayHistory.length };
     return { ippo: null, book: null, streak: streakEntry, reason: 'insufficient_history', missing, depth };
@@ -251,7 +254,7 @@ function evaluateFixture(fixture, homeHistory, awayHistory, nowMs, cfg) {
   const sample = { h2h: levels[0] ? levels[0].n : 0, season: levels[1].n, form: levels[2].n };
   const make = (idx, market) => {
     const probs = levels.map(l => (l ? round4(l.p[idx]) : null));
-    const counted = (euro ? probs.slice(1) : probs);
+    const counted = (euro ? probs.slice(1) : probs).filter(p => p !== null);
     return {
       home: fixture.home.name,
       away: fixture.away.name,

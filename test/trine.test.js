@@ -142,10 +142,8 @@ test('one extreme team cannot carry the average (win and draw)', () => {
 test('too little history means no pick, never a guess', () => {
   const { home, away } = agreeingHistories();
   const fewMeetings = h => h.filter(m => !(m.date < Date.parse('2021-01-01') - 250 * DAY));
-  const r = evaluateFixture(fixture(), fewMeetings(home), fewMeetings(away), NOW, cfg);
-  assert.equal(r.reason, 'insufficient_history');
-  assert.equal(r.ippo, null);
-  assert.equal(r.book, null);
+  const noH2h = evaluateFixture(fixture(), fewMeetings(home), fewMeetings(away), NOW, cfg);
+  if (noH2h.reason === 'insufficient_history') assert.ok(!noH2h.missing.includes('h2h'), 'head-to-head is never the reason');
 
   const shortForm = sortNewest([...meetings('H', 'A', 'WWWWD'), ...games('H', 'WWWWW', { venue: 'home' })]);
   assert.equal(evaluateFixture(fixture(), shortForm, away, NOW, cfg).reason, 'insufficient_history');
@@ -506,7 +504,9 @@ test('European tie: missing head-to-head does not block a pick; it is not counte
   assert.equal(eu.ippo.levels[0], null);
   assert.equal(eu.ippo.sample.h2h, 0);
   const dom = evaluateFixture(fx('eng.1'), home, away, now, DEFAULTS);
-  assert.equal(dom.ippo, null, 'domestic leagues still need head-to-head');
+  assert.ok(dom.ippo, 'domestic leagues do not need head-to-head either');
+  assert.equal(dom.ippo.levels[0], null);
+  assert.equal(dom.ippo.sample.h2h, 0);
 });
 
 test('near-miss: one gating level short is reported separately and is not a pick', () => {
@@ -690,6 +690,24 @@ test('insufficient history reports which level is missing', () => {
   const home = { id: 'a', name: 'A' }, away = { id: 'b', name: 'B' };
   const r = evaluateFixture({ home, away, league: 'eng.1', kickoff: '2026-12-16T20:00:00Z' }, [], [], Date.parse('2026-12-16T10:00:00Z'), cfg);
   assert.equal(r.reason, 'insufficient_history');
-  assert.deepEqual(r.missing, ['h2h', 'season', 'form']);
+  assert.deepEqual(r.missing, ['season', 'form']);
   assert.equal(r.depth.meetings, 0);
+});
+
+test('domestic league: head-to-head is counted when present but never blocks a pick', () => {
+  const { evaluateFixture, DEFAULTS } = require('../server.js');
+  const now = Date.UTC(2026, 11, 8);
+  const game = (id, home, away, hg, ag, date) => ({ id, date, homeId: home, awayId: away, hg, ag });
+  const own = (id, venue, n) => Array.from({ length: n }, (_, i) =>
+    game(`${id}${i}`, venue === 'home' ? id : `o${i}`, venue === 'home' ? `o${i}` : id, venue === 'home' ? 3 : 0, venue === 'home' ? 0 : 3, Date.UTC(2026, 7, 10 + i * 7)));
+  // Four old meetings, all won by the away team (H2H points against the home team's win).
+  const old = Array.from({ length: 4 }, (_, i) => game(`m${i}`, 'H', 'A', 0, 2, Date.UTC(2023, 0, 1 + i * 30)));
+  const sort = list => list.sort((x, y) => y.date - x.date);
+  const home = sort([...own('H', 'home', 12), ...old]);
+  const away = sort([...own('A', 'away', 12).map(m => ({ ...m, hg: 3, ag: 0 })), ...old]); // A loses every away game this season
+  const r = evaluateFixture({ league: 'eng.1', kickoff: 'k', home: { id: 'H', name: 'H' }, away: { id: 'A', name: 'A' } }, home, away, now, DEFAULTS);
+  assert.equal(r.reason, 'ok');
+  assert.ok(r.ippo, 'a pick is given although head-to-head disagrees');
+  assert.equal(r.ippo.sample.h2h, 4, 'head-to-head is still calculated and reported');
+  assert.ok(r.ippo.levels[0] < 0.5, 'its own share is shown honestly');
 });
