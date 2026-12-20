@@ -711,3 +711,14 @@ test('domestic league: head-to-head is counted when present but never blocks a p
   assert.equal(r.ippo.sample.h2h, 4, 'head-to-head is still calculated and reported');
   assert.ok(r.ippo.levels[0] < 0.5, 'its own share is shown honestly');
 });
+
+test('pre-match bulletin is kept in the daily history: same match replaced, vanished matches kept', () => {
+  const { addDay, toList } = require('../lib/history.js');
+  const r = (home, away, kickoff, flags = []) => ({ home, away, league: 'eng.1', kickoff, flags });
+  let h = addDay({}, { date: '2026-12-20', reports: [r('A', 'B', '2026-12-20T15:00:00Z'), r('C', 'D', '2026-12-20T17:00:00Z')] });
+  h = addDay(h, { date: '2026-12-20', reports: [r('A', 'B', '2026-12-20T15:00:00Z', ['x'])] });
+  const day = toList(h)[0];
+  assert.equal(day.reports.length, 2);
+  assert.deepEqual(day.reports.find(x => x.home === 'A').flags, ['x']);
+  assert.equal(addDay({}, { date: '2026-12-20' })['2026-12-20'].reports.length, 0);
+});
