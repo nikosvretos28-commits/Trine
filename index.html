@@ -790,17 +790,21 @@ details.x ul { margin: 10px 0 0; padding-left: 18px; color: var(--muted); font-s
     });
     return order.map(function (k) { return map[k]; });
   }
+  function mergeReps(a, b) { // ίδιος αγώνας: κρατιέται η νεότερη εγγραφή, όσοι χάθηκαν από νεότερο τρέξιμο μένουν
+    var map = {}; (a || []).concat(b || []).forEach(function (r) { if (r && r.home && r.away) map[r.home + "|" + r.away] = r; });
+    return Object.keys(map).map(function (k) { return map[k]; }).sort(function (x, y) { return String(x.kickoff).localeCompare(String(y.kickoff)); });
+  }
   function mergeHist(a, b) {
     var out = {};
     Object.keys(a || {}).concat(Object.keys(b || {})).forEach(function (date) {
       var x = (a || {})[date], y = (b || {})[date];
-      if (!out[date]) { out[date] = { date: date, fixtures: (x || y).fixtures || 0 }; HLISTS.forEach(function (l) { out[date][l[0]] = mergeItems(x && x[l[0]], y && y[l[0]]); }); }
+      if (!out[date]) { out[date] = { date: date, fixtures: (x || y).fixtures || 0 }; HLISTS.forEach(function (l) { out[date][l[0]] = mergeItems(x && x[l[0]], y && y[l[0]]); }); out[date].reports = mergeReps(x && x.reports, y && y.reports); }
     });
     return out;
   }
   function hSave(d) {
     var h = hRead(), day = { date: d.date, fixtures: d.fixtures || 0 }; var one = {};
-    HLISTS.forEach(function (l) { day[l[0]] = d[l[0]] || []; }); one[d.date] = day;
+    HLISTS.forEach(function (l) { day[l[0]] = d[l[0]] || []; }); day.reports = d.reports || []; one[d.date] = day;
     hWrite(mergeHist(h, one));
   }
   var hTab = 0, hData = null, AKEY = "trine-analysis-v1";
@@ -860,8 +864,15 @@ details.x ul { margin: 10px 0 0; padding-left: 18px; color: var(--muted); font-s
     $("htabs").innerHTML = HLISTS.map(function (l, i) {
       var n = 0; days.forEach(function (d) { n += (hData[d][l[0]] || []).length; });
       return '<button type="button" data-t="' + i + '" class="' + (i === hTab ? "on" : "") + '">' + l[1] + " <span class=\"note\">" + n + "</span></button>";
-    }).join("") + '<button type="button" data-t="4" class="' + (hTab === 4 ? "on" : "") + '">Αναλυτής</button>';
+    }).join("") + (function () { var n = 0; days.forEach(function (d) { n += (hData[d].reports || []).length; }); return '<button type="button" data-t="5" class="' + (hTab === 5 ? "on" : "") + '">Δελτίο <span class="note">' + n + "</span></button>"; })() +
+      '<button type="button" data-t="4" class="' + (hTab === 4 ? "on" : "") + '">Αναλυτής</button>';
     if (hTab === 4) { $("hbody").innerHTML = analystHtml(); return; }
+    if (hTab === 5) {
+      var rh = "", anyR = false;
+      days.forEach(function (d) { var rs = hData[d].reports || []; if (!rs.length) return; anyR = true; rh += '<div class="hday"><h4>' + esc(d) + " · " + rs.length + "</h4>" + reports(rs) + "</div>"; });
+      $("hbody").innerHTML = '<p class="note">Κάθε προ-αγωνιστικό δελτίο που υπολογίζεται αποθηκεύεται αυτόματα εδώ, ανά ημέρα.</p>' + (anyR ? rh : '<div class="empty" style="margin-top:14px">Δεν έχει αποθηκευτεί ακόμα δελτίο. Θα μπει αυτόματα από το επόμενο πρωινό τρέξιμο.</div>');
+      return;
+    }
     var all = []; days.forEach(function (d) { all = all.concat(hData[d][HLISTS[hTab][0]] || []); });
     var c = rec(all), settled = c.won + c.lost;
     var html = '<div class="hsum"><span>Κέρδη <b>' + c.won + "</b></span><span>Χαμένα <b>" + c.lost + "</b></span>" +
