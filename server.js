@@ -84,7 +84,8 @@ const DEFAULTS = {
   minH2hEurope: 2,                  // (unused: in European ties head-to-head never blocks a pick)
   minSeason: 6,                     // minimum home games (home team) and away games (away team) this season
   winMin: 0.5,                      // Ippo: picked side must reach this share at every level
-  drawMin: 0.34                     // Book: draw share required at every level
+  drawMin: 0.34,                    // Book: combined draw share required at every level
+  drawTeamMin: 0.28                 // Book: draw share each team's own record must reach at every level
 };
 
 function loadConfig() {
@@ -96,6 +97,7 @@ function loadConfig() {
     minSeason: numEnv('MIN_SEASON_GAMES', DEFAULTS.minSeason),
     winMin: numEnv('WIN_MIN', DEFAULTS.winMin),
     drawMin: numEnv('DRAW_MIN', DEFAULTS.drawMin),
+    drawTeamMin: numEnv('DRAW_TEAM_MIN', DEFAULTS.drawTeamMin),
     maxPerList: numEnv('MAX_PER_LIST', DEFAULTS.maxPerList)
   };
 }
@@ -276,14 +278,15 @@ function evaluateFixture(fixture, homeHistory, awayHistory, nowMs, cfg) {
       ownRates(l, idx).every(share => share >= cfg.winMin));
     if (agrees) ippo = make(idx, `Νίκη ${team}`);
   }
-  const drawAgrees = gating.every(l => l.p[1] >= cfg.drawMin && ownRates(l, 1).every(share => share >= cfg.drawMin));
+  const drawTeamMin = cfg.drawTeamMin ?? cfg.drawMin;
+  const drawAgrees = gating.every(l => l.p[1] >= cfg.drawMin && ownRates(l, 1).every(share => share >= drawTeamMin));
   const book = drawAgrees ? make(1, 'Ισοπαλία') : null;
 
   // "Almost a pick": no pick, but all gating levels except one agree. Shown separately, never counted as a pick.
   let near = null;
   if (!ippo || !book) {
     const check = (l, idx) => idx === 1
-      ? l.p[1] >= cfg.drawMin && ownRates(l, 1).every(share => share >= cfg.drawMin)
+      ? l.p[1] >= cfg.drawMin && ownRates(l, 1).every(share => share >= drawTeamMin)
       : l.p[idx] >= cfg.winMin && l.p[idx] > l.p[1] && l.p[idx] > l.p[idx === 0 ? 2 : 0] && ownRates(l, idx).every(share => share >= cfg.winMin);
     for (const [idx, market, taken] of [[0, `Νίκη ${fixture.home.name}`, ippo], [2, `Νίκη ${fixture.away.name}`, ippo], [1, 'Ισοπαλία', book]]) {
       if (taken) continue;
