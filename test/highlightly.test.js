@@ -12,7 +12,7 @@ const { evaluateFixture, DEFAULTS } = require('../server');
 const NOW = Date.parse('2026-12-20T09:00:00Z');
 const team = (id, name) => ({ id, name });
 const match = (id, date, h, a, score, description) => ({
-  id, date, league: { id: 1, name: 'Test', season: 2026 }, homeTeam: team(h, 'T' + h), awayTeam: team(a, 'T' + a),
+  id, date, league: { id: 235660, name: 'Test', season: 2026 }, homeTeam: team(h, 'T' + h), awayTeam: team(a, 'T' + a),
   state: { description, score: { current: score } }
 });
 
@@ -44,13 +44,14 @@ test('provider: fixtures for today, whole current season once, no old seasons, d
   const fx = await p.getFixtures('2026-12-20');
   assert.equal(fx.fixtures.length, 1);
   assert.deepEqual(fx.okLeagues, ['hl.ken.1']);
+  assert.deepEqual(fx.failedLeagues, []);
   assert.deepEqual(await p.getTeamMatches('hl.ken.1', '1', 2025), []);          // old season: no request
   const mine = await p.getTeamMatches('hl.ken.1', '1', 2026);
   assert.equal(mine.length, 12);
   await p.getTeamMatches('hl.ken.1', '2', 2026);                                  // second team: cached
   assert.equal(urls.length, 2);                                                   // 1 fixtures call + 1 season page
   const tight = createHighlightlyProvider({ key: 'k', fetchImpl, dataDir: dir, nowFn: () => NOW, leagues, dailyCap: 0 });
-  await assert.rejects(() => tight.getFixtures('2026-12-20'), /no league could be read/);
+  await assert.rejects(() => tight.getFixtures('2026-12-20'), /daily budget/);
 });
 
 test('a Highlightly league with 3 draws in 7 for both teams produces a Book pick, history from the provider only', () => {
