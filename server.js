@@ -83,6 +83,7 @@ const DEFAULTS = {
   formGames: 7,
   minH2h: 4,                        // minimum past league meetings between the two teams
   minH2hEurope: 2,                  // (unused: in European ties head-to-head never blocks a pick)
+  minSeasonHl: 4,                   // same, for the African (Highlightly) leagues, whose seasons are short and only half-way
   minSeason: 6,                     // minimum home games (home team) and away games (away team) this season
   winMin: 0.5,                      // Ippo: picked side must reach this share at every level
   drawMin: 0.34,                    // Book: combined draw share required at every level
@@ -96,6 +97,7 @@ function loadConfig() {
     minH2h: numEnv('MIN_H2H', DEFAULTS.minH2h),
     minH2hEurope: numEnv('MIN_H2H_EUROPE', DEFAULTS.minH2hEurope),
     minSeason: numEnv('MIN_SEASON_GAMES', DEFAULTS.minSeason),
+    minSeasonHl: numEnv('MIN_SEASON_GAMES_HL', DEFAULTS.minSeasonHl),
     winMin: numEnv('WIN_MIN', DEFAULTS.winMin),
     drawMin: numEnv('DRAW_MIN', DEFAULTS.drawMin),
     drawTeamMin: numEnv('DRAW_TEAM_MIN', DEFAULTS.drawTeamMin),
@@ -190,7 +192,8 @@ function levelSeason(homeId, awayId, homeHistory, awayHistory, nowMs, cfg, leagu
   const homeGames = homeHistory.filter(m => m.homeId === homeId && m.date >= since).map(m => resultFor(m, homeId));
   const awayGames = awayHistory.filter(m => m.awayId === awayId && m.date >= since).map(m => resultFor(m, awayId));
   const level = combine(rates(homeGames), rates(awayGames));
-  if (!level || level.n < cfg.minSeason) return null;
+  const need = String(league || '').startsWith('hl.') ? (cfg.minSeasonHl ?? cfg.minSeason) : cfg.minSeason;
+  if (!level || level.n < need) return null;
   return level;
 }
 
