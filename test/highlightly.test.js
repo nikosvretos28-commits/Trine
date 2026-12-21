@@ -67,3 +67,15 @@ test('a Highlightly league with 3 draws in 7 for both teams produces a Book pick
   const dry = evaluateFixture(fixture, hist('A', 100, 0), hist('B', 200, 0), NOW, DEFAULTS);
   assert.equal(dry.book, null);
 });
+
+test('African leagues need 4 home/away games in the season, other leagues still 6', () => {
+  const day = 86400000;
+  // 5 home games for the home team, 5 away games for the away team: enough for hl.*, not for the others
+  const games = (id, home) => Array.from({ length: 10 }, (_, i) => ({
+    id: `${id}-${i}`, date: NOW - (i + 1) * 4 * day, homeId: (i % 2 === 0) === home ? id : `x${i}`, awayId: (i % 2 === 0) === home ? `x${i}` : id, hg: 1, ag: 1
+  }));
+  const mk = league => ({ league, kickoff: '2026-12-20T15:00:00Z', home: { id: 'A', name: 'A' }, away: { id: 'B', name: 'B' } });
+  const h = games('A', true), a = games('B', false);
+  assert.notEqual(evaluateFixture(mk('hl.ken.1'), h, a, NOW, DEFAULTS).reason, 'insufficient');
+  assert.equal(evaluateFixture(mk('eng.1'), h, a, NOW, DEFAULTS).missing.includes('season'), true);
+});
