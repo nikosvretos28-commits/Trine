@@ -3,14 +3,15 @@
 // Highlightly adapter for African domestic leagues, which ESPN does not list.
 // All IDs returned here belong to Highlightly: never mix them with the IDs of another provider.
 //
-// Request budget (free plan: 100/day, shared with the diagnostics): one request per league per day for the
-// fixtures, plus the whole current season of a league (about 3-4 pages) once per cache period, only for leagues
+// Request budget (free plan: 100/day, shared with the diagnostics): the day's whole match list is read once (about
+// 1-5 pages), then filtered to the leagues below, plus the whole current season of a league (about 3-4 pages) once per cache period, only for leagues
 // that actually play that day. A hard daily cap stops the calls before the free quota is used up.
 const BASE = 'https://soccer.highlightly.net';
 const ATHENS = 'Europe/Athens';
 
 // code -> { id: Highlightly league id, name }. Egypt and Algeria are not here yet: Highlightly returned no
-// league for them on the day the list was made. Add them once their ids are known.
+// league for them on the days checked. Add them once their ids are known. Do NOT add a league that ESPN or
+// Football-Data already lists: the same match under two league codes would be analysed twice.
 const HL_LEAGUES = {
   'hl.mar.1': { id: 170984, name: 'Botola Pro' },
   'hl.ken.1': { id: 235660, name: 'FKF Premier League' },
@@ -23,7 +24,21 @@ const HL_LEAGUES = {
   'hl.cod.1': { id: 361608, name: 'Ligue 1' },
   'hl.eth.1': { id: 309697, name: 'Premier League' },
   'hl.zam.1': { id: 341184, name: 'Super League' },
-  'hl.mtn.1': { id: 649246, name: 'Premier League' }
+  'hl.mtn.1': { id: 649246, name: 'Premier League' },
+  'hl.tun.2': { id: 705412, name: 'Ligue 2' },
+  'hl.ken.2': { id: 236511, name: 'Super League' },
+  'hl.gha.2': { id: 1018580, name: 'Division One League' },
+  // Not covered by ESPN or Football-Data (checked against their league lists).
+  'hl.cyp.1': { id: 271402, name: 'First Division' },
+  'hl.isr.1': { id: 326717, name: "Ligat Ha'al" },
+  'hl.isr.2': { id: 325866, name: 'Liga Leumit' },
+  'hl.gre.2': { id: 421178, name: 'Super League 2' },
+  'hl.tur.2': { id: 174388, name: '1. Lig' },
+  'hl.aze.1': { id: 357353, name: 'Premier League' },
+  'hl.ksa.2': { id: 262892, name: 'First Division League' },
+  'hl.vie.1': { id: 290124, name: 'V.League 1' },
+  'hl.idn.1': { id: 233958, name: 'Liga 1' },
+  'hl.omn.1': { id: 346290, name: 'Professional League' }
 };
 const LEAGUES = Object.keys(HL_LEAGUES);
 
@@ -69,7 +84,7 @@ function normalizeFinished(match, nowMs) {
 
 function createHighlightlyProvider({
   key = process.env.HIGHLIGHTLY_KEY, fetchImpl = fetch, dataDir = './data', timeoutMs = 15000,
-  nowFn = Date.now, ttlMs = 6 * 3600 * 1000, dailyCap = Number(process.env.HL_DAILY_CAP) || 70, leagues = HL_LEAGUES
+  nowFn = Date.now, ttlMs = 6 * 3600 * 1000, dailyCap = Number(process.env.HL_DAILY_CAP) || 90, leagues = HL_LEAGUES
 } = {}) {
   const fs = require('node:fs');
   const path = require('node:path');
@@ -125,26 +140,30 @@ function createHighlightlyProvider({
   return {
     name: 'highlightly',
     async getFixtures(dateStr) {
-      const okLeagues = [], failedLeagues = [], fixtures = [], seen = new Set();
-      for (const code of Object.keys(leagues)) {
-        try {
-          const data = await call('/matches', { leagueId: leagues[code].id, date: dateStr, timezone: ATHENS, limit: 100 });
+      const byId = new Map(Object.keys(leagues).map(code => [String(leagues[code].id), code]));
+      const fixtures = [], seen = new Set();
+      let read = 0, complete = false, failure = null;
+      try {
+        for (let page = 0; page < 6; page += 1) {
+          const data = await call('/matches', { date: dateStr, timezone: ATHENS, limit: 100, offset: page * 100 });
           const list = listOf(data);
+          read += list.length;
           for (const m of list) {
-            if (m && m.league && m.league.season != null && !seasonOf.has(code)) seasonOf.set(code, m.league.season);
+            const code = byId.get(String(m && m.league && m.league.id));
+            if (!code) continue;
+            if (m.league.season != null && !seasonOf.has(code)) seasonOf.set(code, m.league.season);
             const f = normalizeFixture(m, code);
             if (!f || dateInAthens(f.kickoffMs) !== dateStr || seen.has(f.eventId)) continue;
             seen.add(f.eventId); fixtures.push(f);
           }
-          okLeagues.push(code);
-        } catch (err) {
-          failedLeagues.push(code);
-          if (/daily budget/.test(String(err.message))) { for (const rest of Object.keys(leagues)) if (!okLeagues.includes(rest) && !failedLeagues.includes(rest)) failedLeagues.push(rest); break; }
+          if (list.length < 100) { complete = true; break; }
         }
-      }
-      if (!okLeagues.length && failedLeagues.length) throw new Error('Highlightly: no league could be read');
+      } catch (err) { failure = err; }
+      if (!read && failure) throw failure;
+      // A cut-off listing (budget or page limit) still returns what it read, but no league is called "complete".
+      const codes = Object.keys(leagues);
       fixtures.sort((a, b) => a.kickoffMs - b.kickoffMs);
-      return { fixtures, okLeagues, failedLeagues };
+      return complete ? { fixtures, okLeagues: codes, failedLeagues: [] } : { fixtures, okLeagues: [], failedLeagues: codes };
     },
     // Highlightly lists a whole season in one go, so only the first season Trine asks for (this calendar year)
     // returns matches: the current season of the league. Older seasons are not fetched, to save the quota.
