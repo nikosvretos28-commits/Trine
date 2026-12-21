@@ -30,6 +30,7 @@ const { createHighlightlyScan, createHighlightlyExtra } = require('./providers/h
 const { createSofascoreRefereeProvider } = require('./providers/sofascore-referee');
 const { createWhistleIqProvider } = require('./providers/whistleiq');
 const { createFootballDataProvider } = require('./providers/football-data');
+const { createHighlightlyProvider } = require('./providers/highlightly');
 
 /* ------------------------------------------------------------------ config */
 
@@ -175,6 +176,8 @@ const CALENDAR_YEAR = new Set(['arg.1', 'bra.1', 'col.1', 'chi.1', 'uru.1', 'ecu
   'arg.supercopa', 'arg.copa_de_la_superliga', 'arg.trofeo_de_la_campeones', 'bra.supercopa_do_brazil', 'chi.super_cup', 'col.superliga', 'par.1.supercopa', 'mex.campeon', 'concacaf.central.american.cup']);
 
 function seasonStartMs(nowMs, league = null, tz = DEFAULTS.tz) {
+  // Highlightly leagues: the provider returns only the current season, so every match it returns counts.
+  if (league && String(league).startsWith('hl.')) return 0;
   const p = athensParts(nowMs, tz);
   if (league && CALENDAR_YEAR.has(league)) return Date.UTC(p.year, 0, 1);
   const month = Number(p.date.slice(5, 7));
@@ -902,7 +905,10 @@ function createApp(options = {}) {
   const fallbackProvider = options.fallbackProvider || (options.provider ? null : (footballDataKey
     ? createEspnProvider({ dataDir, nowFn })
     : null));
-  const providers = options.providers || [primaryProvider, fallbackProvider].filter(Boolean);
+  // African leagues that ESPN does not list. Only active when HIGHLIGHTLY_KEY is set (or a provider is injected).
+  const hlProvider = options.hlProvider !== undefined ? options.hlProvider
+    : (options.provider || options.providers || !process.env.HIGHLIGHTLY_KEY ? null : createHighlightlyProvider({ dataDir, nowFn }));
+  const providers = options.providers || [primaryProvider, fallbackProvider, hlProvider].filter(Boolean);
   const provider = primaryProvider;
   const sofaScan = options.sofaScan || createSofascoreScan();
   const hlScan = options.hlScan || createHighlightlyScan();

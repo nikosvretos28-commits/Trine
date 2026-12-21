@@ -1,0 +1,69 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { createHighlightlyProvider, normalizeFixture, normalizeFinished, parseScore } = require('../providers/highlightly');
+const { evaluateFixture, DEFAULTS } = require('../server');
+
+// Every match below is SYNTHETIC TEST DATA, written only to check the adapter and the rules.
+const NOW = Date.parse('2026-12-20T09:00:00Z');
+const team = (id, name) => ({ id, name });
+const match = (id, date, h, a, score, description) => ({
+  id, date, league: { id: 1, name: 'Test', season: 2026 }, homeTeam: team(h, 'T' + h), awayTeam: team(a, 'T' + a),
+  state: { description, score: { current: score } }
+});
+
+test('score parsing and match normalisation', () => {
+  assert.deepEqual(parseScore({ state: { score: { current: '2 - 1' } } }), [2, 1]);
+  assert.equal(parseScore({ state: { score: { current: null } } }), null);
+  assert.equal(normalizeFixture(match(1, '2026-12-20T15:00:00Z', 1, 2, null, 'Not started'), 'hl.ken.1').state, 'pre');
+  assert.equal(normalizeFixture(match(2, '2026-12-20T15:00:00Z', 1, 2, '1 - 0', 'Finished'), 'hl.ken.1'), null);
+  assert.equal(normalizeFixture(match(3, '2026-12-20T15:00:00Z', 1, 2, null, 'Postponed'), 'hl.ken.1'), null);
+  const f = normalizeFinished(match(4, '2026-12-01T15:00:00Z', 1, 2, '1 - 1', 'Finished'), NOW);
+  assert.deepEqual({ h: f.homeId, a: f.awayId, hg: f.hg, ag: f.ag }, { h: '1', a: '2', hg: 1, ag: 1 });
+  assert.equal(normalizeFinished(match(5, '2026-12-01T15:00:00Z', 1, 2, null, 'Finished'), NOW), null);
+  assert.equal(normalizeFinished(match(6, '2026-12-01T15:00:00Z', 1, 2, '1 - 0', 'Postponed'), NOW), null);
+  assert.equal(normalizeFinished(match(7, '2027-01-01T15:00:00Z', 1, 2, '1 - 0', 'Finished'), NOW), null);
+});
+
+test('provider: fixtures for today, whole current season once, no old seasons, daily budget', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hl-'));
+  const urls = [];
+  const finished = Array.from({ length: 12 }, (_, i) => match(100 + i, `2026-1${i < 9 ? '0' : '1'}-0${(i % 9) + 1}T15:00:00Z`, i % 2 ? 1 : 2, i % 2 ? 2 : 1, '1 - 1', 'Finished'));
+  const fetchImpl = async url => {
+    urls.push(url);
+    const q = new URL(url).searchParams;
+    const data = q.get('date') ? [match(1, '2026-12-20T15:00:00Z', 1, 2, null, 'Not started')] : finished;
+    return { ok: true, status: 200, json: async () => ({ data }) };
+  };
+  const leagues = { 'hl.ken.1': { id: 235660, name: 'x' } };
+  const p = createHighlightlyProvider({ key: 'k', fetchImpl, dataDir: dir, nowFn: () => NOW, leagues, dailyCap: 5 });
+  const fx = await p.getFixtures('2026-12-20');
+  assert.equal(fx.fixtures.length, 1);
+  assert.deepEqual(fx.okLeagues, ['hl.ken.1']);
+  assert.deepEqual(await p.getTeamMatches('hl.ken.1', '1', 2025), []);          // old season: no request
+  const mine = await p.getTeamMatches('hl.ken.1', '1', 2026);
+  assert.equal(mine.length, 12);
+  await p.getTeamMatches('hl.ken.1', '2', 2026);                                  // second team: cached
+  assert.equal(urls.length, 2);                                                   // 1 fixtures call + 1 season page
+  const tight = createHighlightlyProvider({ key: 'k', fetchImpl, dataDir: dir, nowFn: () => NOW, leagues, dailyCap: 0 });
+  await assert.rejects(() => tight.getFixtures('2026-12-20'), /no league could be read/);
+});
+
+test('a Highlightly league with 3 draws in 7 for both teams produces a Book pick, history from the provider only', () => {
+  const day = 86400000;
+  const hist = (id, other, draws) => Array.from({ length: 14 }, (_, i) => ({
+    id: `${id}-${i}`, date: NOW - (i + 1) * 5 * day, homeId: i % 2 ? id : String(other + i), awayId: i % 2 ? String(other + i) : id,
+    hg: 1, ag: i < draws ? 1 : 0
+  }));
+  const fixture = { league: 'hl.ken.1', kickoff: '2026-12-20T15:00:00Z', home: { id: 'A', name: 'A' }, away: { id: 'B', name: 'B' } };
+  const draws = hist('A', 100, 6), awayD = hist('B', 200, 6);
+  const r = evaluateFixture(fixture, draws, awayD, NOW, DEFAULTS);
+  assert.equal(r.reason, 'ok');
+  assert.ok(r.book, 'both teams draw 6 of 14: Book pick');
+  const dry = evaluateFixture(fixture, hist('A', 100, 0), hist('B', 200, 0), NOW, DEFAULTS);
+  assert.equal(dry.book, null);
+});
