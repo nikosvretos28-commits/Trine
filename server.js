@@ -895,6 +895,24 @@ const SECURITY_HEADERS = {
     "font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 };
 
+// Final scores for one date. Every provider looks up the leagues it knows: the first success settles its own leagues,
+// and the leagues it does not handle (Highlightly's hl.* codes are unknown to ESPN) go on to the next provider.
+async function lookupResults(providers, date, leagues, log = () => {}) {
+  let remaining = [...leagues];
+  const results = [];
+  for (const provider of providers) {
+    if (!remaining.length) break;
+    if (!provider || typeof provider.getResults !== 'function') continue;
+    const mine = typeof provider.handlesLeague === 'function'
+      ? remaining.filter(l => provider.handlesLeague(l))
+      : remaining.filter(l => !String(l).startsWith('hl.'));
+    if (!mine.length) continue;
+    try { results.push(...await provider.getResults(date, mine)); remaining = remaining.filter(l => !mine.includes(l)); }
+    catch (err) { log(`results lookup failed for ${date}: ${String(err && err.message || err).slice(0, 100)}`); }
+  }
+  return results;
+}
+
 function createApp(options = {}) {
   const cfg = options.cfg || loadConfig();
   const nowFn = options.nowFn || Date.now;
@@ -947,11 +965,7 @@ function createApp(options = {}) {
       const pending = pendingByDate(history, now);
       const results = [];
       for (const [date, leagueSet] of pending) {
-        for (const provider of providers) {
-          if (!provider || typeof provider.getResults !== 'function') continue;
-          try { results.push(...await provider.getResults(date, [...leagueSet])); break; }
-          catch (err) { log(`results lookup failed for ${date}: ${String(err && err.message || err).slice(0, 100)}`); }
-        }
+        results.push(...await lookupResults(providers, date, [...leagueSet], log));
       }
       for (const date of Object.keys(history)) {
         for (const name of lists) {
@@ -1085,10 +1099,7 @@ function createApp(options = {}) {
         for (const p of picks) { if (!byDate.has(p.date)) byDate.set(p.date, new Set()); byDate.get(p.date).add(p.league); }
         const results = [];
         for (const [date, set] of [...byDate].slice(0, 12)) {
-          for (const provider of providers) {
-            if (!provider || typeof provider.getResults !== 'function') continue;
-            try { results.push(...await provider.getResults(date, [...set].slice(0, 12))); break; } catch (_) { /* try the next provider */ }
-          }
+          results.push(...await lookupResults(providers, date, [...set].slice(0, 30)));
         }
         const settled = {};
         for (const p of picks) {
@@ -1196,7 +1207,7 @@ if (require.main === module) {
 }
 
 module.exports = {
-  createApp, createEspnProvider, createFootballDataProvider, buildPicks, buildPicksWithFallback, withProviderFallback, evaluateFixture, parseFixture, parseFinishedMatch,
+  createApp, lookupResults, createEspnProvider, createFootballDataProvider, buildPicks, buildPicksWithFallback, withProviderFallback, evaluateFixture, parseFixture, parseFinishedMatch,
   mergeFixtureLists, sameTeam, teamTokens,
   rates, combine, resultFor, athensParts, shiftDate, DEFAULTS, LEAGUES, EUROPEAN, CUP_LIKE, CALENDAR_YEAR, buildReports, seasonStartMs, drawStreak
 };

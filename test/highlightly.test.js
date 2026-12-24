@@ -80,3 +80,30 @@ test('African leagues need 4 home/away games in the season, other leagues still 
   assert.notEqual(evaluateFixture(mk('hl.ken.1'), h, a, NOW, DEFAULTS).reason, 'insufficient');
   assert.equal(evaluateFixture(mk('eng.1'), h, a, NOW, DEFAULTS).missing.includes('season'), true);
 });
+
+test('results: Highlightly settles its own leagues, ESPN-style providers keep theirs, nothing is looked up twice', async () => {
+  const { createHighlightlyProvider } = require('../providers/highlightly');
+  const urls = [];
+  const day = [
+    match(10, '2026-12-21T12:00:00Z', 1, 2, '1 - 1', 'Finished'),
+    match(11, '2026-12-21T13:00:00Z', 3, 4, null, 'Postponed')
+  ];
+  const fetchImpl = async url => { urls.push(url); return { ok: true, status: 200, json: async () => ({ data: day }) }; };
+  const leagues = { 'hl.ken.1': { id: 235660, name: 'x' } };
+  const p = createHighlightlyProvider({ key: 'k', fetchImpl, dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'hl-')), nowFn: () => NOW + 2 * 86400000, leagues });
+  const r = await p.getResults('2026-12-21', ['hl.ken.1', 'eng.1']);
+  assert.deepEqual(r.map(x => x.status).sort(), ['final', 'void']);
+  assert.deepEqual(r.find(x => x.status === 'final'), { league: 'hl.ken.1', kickoffMs: Date.parse('2026-12-21T12:00:00Z'), home: 'T1', away: 'T2', status: 'final', hg: 1, ag: 1 });
+  assert.equal(p.handlesLeague('eng.1'), false);
+  const before = urls.length;
+  await p.getResults('2026-12-21', ['hl.ken.1']);
+  assert.equal(urls.length, before, 'second look-up is served from the cache');
+
+  const { lookupResults } = require('../server');
+  const calls = [];
+  const espn = { name: 'espn', async getResults(d, l) { calls.push(['espn', l]); return []; } };
+  const hl = { name: 'hl', handlesLeague: l => l.startsWith('hl.'), async getResults(d, l) { calls.push(['hl', l]); return [{ league: 'hl.ken.1' }]; } };
+  const out = await lookupResults([espn, hl], '2026-12-21', ['eng.1', 'hl.ken.1']);
+  assert.deepEqual(calls, [['espn', ['eng.1']], ['hl', ['hl.ken.1']]]);
+  assert.equal(out.length, 1);
+});
