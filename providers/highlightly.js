@@ -49,6 +49,10 @@ const NOT_FINISHED_OR_VOID = /postpon|cancel|abandon|suspend|interrupt|awarded|w
 function dateInAthens(value) {
   return new Intl.DateTimeFormat('en-CA', { timeZone: ATHENS, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(value));
 }
+function shiftDate(dateStr, days) {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+}
 function yearInAthens(ms) { return Number(dateInAthens(ms).slice(0, 4)); }
 
 function parseScore(match) {
@@ -82,6 +86,17 @@ function normalizeFinished(match, nowMs) {
   return { id: String(match.id), date: kickoffMs, homeId: home.id, awayId: away.id, hg: score[0], ag: score[1] };
 }
 
+// A finished (or void) match as the settlement code wants it: names, kickoff, status and score.
+function normalizeResult(match, code, nowMs) {
+  const home = teamOf(match && match.homeTeam), away = teamOf(match && match.awayTeam);
+  const kickoffMs = Date.parse(match && match.date || '');
+  if (!home || !away || !Number.isFinite(kickoffMs)) return null;
+  const base = { league: code, kickoffMs, home: home.name, away: away.name };
+  if (/postpon|cancel|abandon/i.test(describe(match))) return { ...base, status: 'void' };
+  const fin = normalizeFinished(match, nowMs);
+  return fin ? { ...base, status: 'final', hg: fin.hg, ag: fin.ag } : null;
+}
+
 function createHighlightlyProvider({
   key = process.env.HIGHLIGHTLY_KEY, fetchImpl = fetch, dataDir = './data', timeoutMs = 15000,
   nowFn = Date.now, ttlMs = 6 * 3600 * 1000, dailyCap = Number(process.env.HL_DAILY_CAP) || 90, leagues = HL_LEAGUES
@@ -91,13 +106,14 @@ function createHighlightlyProvider({
   const cacheDir = path.join(dataDir, 'highlightly-cache');
   const seasonOf = new Map();      // league code -> Highlightly season label seen on today's fixtures
   const seasonCache = new Map();   // league code -> Promise of finished matches
+  const resultsCache = new Map();  // date -> { at, list } of that day's raw matches
   let day = '', used = 0;
 
-  async function call(pathname, params) {
+  async function call(pathname, params, cap = dailyCap) {
     if (!key) { const e = new Error('HIGHLIGHTLY_KEY is not set'); e.code = 'HIGHLIGHTLY_NOT_CONFIGURED'; throw e; }
     const today = new Date(nowFn()).toISOString().slice(0, 10);
     if (day !== today) { day = today; used = 0; }
-    if (used >= dailyCap) throw new Error(`Highlightly daily budget reached (${dailyCap} requests)`);
+    if (used >= cap) throw new Error(`Highlightly daily budget reached (${cap} requests)`);
     used += 1;
     const res = await fetchImpl(`${BASE}${pathname}?${new URLSearchParams(params)}`, {
       headers: { accept: 'application/json', 'x-rapidapi-key': key }, signal: AbortSignal.timeout(timeoutMs)
@@ -165,6 +181,36 @@ function createHighlightlyProvider({
       fixtures.sort((a, b) => a.kickoffMs - b.kickoffMs);
       return complete ? { fixtures, okLeagues: codes, failedLeagues: [] } : { fixtures, okLeagues: [], failedLeagues: codes };
     },
+    handlesLeague: league => Boolean(leagues[league]),
+    // Final scores for picks on one date. Reads that day (and the next, for late kickoffs) once and caches it for an hour.
+    // Settlement may not use the last 10 requests of the day: they stay for tomorrow's fixtures.
+    async getResults(dateStr, leagueList) {
+      const wanted = new Set((leagueList || []).filter(l => leagues[l]));
+      if (!wanted.size) return [];
+      const byId = new Map([...wanted].map(code => [String(leagues[code].id), code]));
+      const out = [], done = new Set();
+      for (const day of [dateStr, shiftDate(dateStr, 1)]) {
+        const cached = resultsCache.get(day);
+        let list;
+        if (cached && nowFn() - cached.at < 3600000) list = cached.list;
+        else {
+          list = [];
+          for (let page = 0; page < 6; page += 1) {
+            const data = await call('/matches', { date: day, timezone: ATHENS, limit: 100, offset: page * 100 }, Math.max(0, dailyCap - 10));
+            const part = listOf(data);
+            list.push(...part);
+            if (part.length < 100) break;
+          }
+          resultsCache.set(day, { at: nowFn(), list });
+        }
+        for (const m of list) {
+          const code = byId.get(String(m && m.league && m.league.id));
+          const r = code && !done.has(m.id) && normalizeResult(m, code, nowFn());
+          if (r) { done.add(m.id); out.push(r); }
+        }
+      }
+      return out;
+    },
     // Highlightly lists a whole season in one go, so only the first season Trine asks for (this calendar year)
     // returns matches: the current season of the league. Older seasons are not fetched, to save the quota.
     async getTeamMatches(league, teamId, season) {
@@ -182,4 +228,4 @@ function createHighlightlyProvider({
   };
 }
 
-module.exports = { createHighlightlyProvider, HL_LEAGUES, LEAGUES, normalizeFixture, normalizeFinished, parseScore };
+module.exports = { createHighlightlyProvider, HL_LEAGUES, LEAGUES, normalizeFixture, normalizeFinished, normalizeResult, parseScore };
