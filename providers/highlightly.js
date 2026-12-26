@@ -99,7 +99,7 @@ function normalizeResult(match, code, nowMs) {
 
 function createHighlightlyProvider({
   key = process.env.HIGHLIGHTLY_KEY, fetchImpl = fetch, dataDir = './data', timeoutMs = 15000,
-  nowFn = Date.now, ttlMs = 6 * 3600 * 1000, dailyCap = Number(process.env.HL_DAILY_CAP) || 90, leagues = HL_LEAGUES
+  nowFn = Date.now, gapMs = 400, ttlMs = 6 * 3600 * 1000, dailyCap = Number(process.env.HL_DAILY_CAP) || 90, leagues = HL_LEAGUES
 } = {}) {
   const fs = require('node:fs');
   const path = require('node:path');
@@ -109,17 +109,33 @@ function createHighlightlyProvider({
   const resultsCache = new Map();  // date -> { at, list } of that day's raw matches
   let day = '', used = 0;
 
-  async function call(pathname, params, cap = dailyCap) {
+  // One request at a time with a short pause, and a retry when the plan answers 429 (too many requests per second).
+  // Without this, many leagues loading their seasons at once were rejected and their fixtures skipped.
+  let chain = Promise.resolve();
+  const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+  function call(pathname, params, cap = dailyCap) {
+    const run = chain.then(() => request(pathname, params, cap));
+    chain = run.then(() => sleep(gapMs), () => sleep(gapMs));
+    return run;
+  }
+  async function request(pathname, params, cap) {
     if (!key) { const e = new Error('HIGHLIGHTLY_KEY is not set'); e.code = 'HIGHLIGHTLY_NOT_CONFIGURED'; throw e; }
-    const today = new Date(nowFn()).toISOString().slice(0, 10);
-    if (day !== today) { day = today; used = 0; }
-    if (used >= cap) throw new Error(`Highlightly daily budget reached (${cap} requests)`);
-    used += 1;
-    const res = await fetchImpl(`${BASE}${pathname}?${new URLSearchParams(params)}`, {
-      headers: { accept: 'application/json', 'x-rapidapi-key': key }, signal: AbortSignal.timeout(timeoutMs)
-    });
-    if (!res.ok) throw new Error(`Highlightly HTTP ${res.status}`);
-    return res.json();
+    for (let attempt = 1; ; attempt += 1) {
+      const today = new Date(nowFn()).toISOString().slice(0, 10);
+      if (day !== today) { day = today; used = 0; }
+      if (used >= cap) throw new Error(`Highlightly daily budget reached (${cap} requests)`);
+      used += 1;
+      const res = await fetchImpl(`${BASE}${pathname}?${new URLSearchParams(params)}`, {
+        headers: { accept: 'application/json', 'x-rapidapi-key': key }, signal: AbortSignal.timeout(timeoutMs)
+      });
+      if (res.status === 429 && attempt < 4) {
+        const wait = Number(res.headers && res.headers.get && res.headers.get('retry-after'));
+        await sleep(Math.min(10000, (Number.isFinite(wait) && wait > 0 ? wait * 1000 : 1500 * attempt)));
+        continue;
+      }
+      if (!res.ok) throw new Error(`Highlightly HTTP ${res.status}`);
+      return res.json();
+    }
   }
   const listOf = data => (Array.isArray(data && data.data) ? data.data : Array.isArray(data) ? data : []);
 

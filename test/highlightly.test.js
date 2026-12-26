@@ -107,3 +107,19 @@ test('results: Highlightly settles its own leagues, ESPN-style providers keep th
   assert.deepEqual(calls, [['espn', ['eng.1']], ['hl', ['hl.ken.1']]]);
   assert.equal(out.length, 1);
 });
+
+test('requests run one at a time, and a 429 is retried instead of skipping the league', async () => {
+  let running = 0, peak = 0, calls = 0;
+  const fetchImpl = async () => {
+    running += 1; peak = Math.max(peak, running); calls += 1;
+    await new Promise(r => setTimeout(r, 5));
+    running -= 1;
+    if (calls === 1) return { ok: false, status: 429, headers: { get: () => '0.01' }, json: async () => ({}) };
+    return { ok: true, status: 200, json: async () => ({ data: [] }) };
+  };
+  const p = createHighlightlyProvider({ key: 'k', fetchImpl, dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'hl-')), nowFn: () => NOW, gapMs: 1 });
+  const [a, b] = await Promise.all([p.getFixtures('2026-12-20'), p.getFixtures('2026-12-20')]);
+  assert.equal(peak, 1, 'never two requests at once');
+  assert.ok(calls >= 3, 'the 429 was retried');
+  assert.deepEqual([a.fixtures.length, b.fixtures.length], [0, 0]);
+});
