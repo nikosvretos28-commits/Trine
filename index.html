@@ -309,6 +309,54 @@ details.x ul { margin: 10px 0 0; padding-left: 18px; color: var(--muted); font-s
   html { scroll-behavior: auto; }
   .card { opacity: 1; transform: none; } .hero h1 mark { background-size: 100% 100%; }
 }
+
+/* ---------- futuristic touch (additive) ---------- */
+:root { --glow: transparent; --edge: linear-gradient(120deg, var(--c1), var(--c2), var(--hl), var(--c1)); }
+:root[data-theme="dark"] { --glow: rgba(107, 132, 255, .35); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --glow: rgba(107, 132, 255, .35); } }
+.hero { position: relative; }
+.orbit { position: absolute; right: 0; top: 18px; width: 300px; height: 300px; pointer-events: none; display: none; }
+@media (min-width: 1120px) { .orbit { display: block; } }
+.orbit circle.o { fill: none; stroke-width: 1.4; transform-origin: 150px 150px; }
+.orbit .o1 { stroke: var(--c1); animation: drift 22s ease-in-out infinite alternate; }
+.orbit .o2 { stroke: var(--c2); animation: drift 26s ease-in-out infinite alternate-reverse; }
+.orbit .o3 { stroke: var(--ink); animation: drift 30s ease-in-out infinite alternate; }
+.orbit .ring-d { fill: none; stroke: var(--dim); stroke-width: 1; stroke-dasharray: 2 6; transform-origin: 150px 150px; animation: spin 60s linear infinite; }
+.orbit .core { fill: var(--hl); filter: drop-shadow(0 0 8px var(--hl)); animation: pulse 3s ease-in-out infinite; transform-origin: 150px 150px; }
+.orbit text { font-family: var(--f-mono); font-size: 8px; letter-spacing: .2em; fill: var(--dim); }
+@keyframes drift { from { transform: translate(-6px, 4px); } to { transform: translate(6px, -4px); } }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes pulse { 50% { transform: scale(1.5); opacity: .75; } }
+/* HUD γωνίες + γραμμή σάρωσης στον παλμογράφο */
+.scope::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+  background:
+    linear-gradient(var(--c2), var(--c2)) left 6px top 6px / 12px 2px no-repeat,
+    linear-gradient(var(--c2), var(--c2)) left 6px top 6px / 2px 12px no-repeat,
+    linear-gradient(var(--c2), var(--c2)) right 6px bottom 6px / 12px 2px no-repeat,
+    linear-gradient(var(--c2), var(--c2)) right 6px bottom 6px / 2px 12px no-repeat; }
+.stage::after { content: ""; position: absolute; top: 0; bottom: 0; width: 70px; left: -80px; pointer-events: none;
+  background: linear-gradient(90deg, transparent, var(--glow, rgba(31, 61, 255, .10)), transparent); animation: scan 7s linear infinite; }
+:root:not([data-theme="dark"]) .stage::after { background: linear-gradient(90deg, transparent, rgba(31, 61, 255, .08), transparent); }
+@keyframes scan { to { left: 100%; } }
+/* κάρτες: λεπτό φωτεινό περίγραμμα στο hover */
+.card::before { content: ""; position: absolute; inset: -1px; border-radius: 5px; padding: 1px; background: var(--edge); background-size: 300% 100%;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+  opacity: 0; transition: opacity .3s; pointer-events: none; animation: edge 6s linear infinite; }
+.card:hover::before { opacity: .9; }
+@keyframes edge { to { background-position: 300% 0; } }
+.pin, .scope { backdrop-filter: blur(6px); }
+/* επικεφαλίδες ενοτήτων: γραμμή που «σαρώνει» */
+.sh { position: relative; border-top-width: 1px; }
+.sh::before { content: ""; position: absolute; left: 0; top: -2px; height: 3px; width: 64px; background: var(--c2); box-shadow: 0 0 10px var(--c2); animation: sweep 5s ease-in-out infinite alternate; }
+@keyframes sweep { to { transform: translateX(min(60vw, 520px)); } }
+/* μαλακή λάμψη σε σκούρο θέμα */
+:root[data-theme="dark"] .kpi b, :root[data-theme="dark"] .sh .no { text-shadow: 0 0 14px currentColor; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .kpi b, :root:not([data-theme="light"]) .sh .no { text-shadow: 0 0 14px currentColor; } }
+/* είσοδος με καθυστέρηση */
+.hero .eyebrow, .hero h1, .hero p.lead, .hero .scope { animation: rise .8s cubic-bezier(.2, .8, .2, 1) both; }
+.hero h1 { animation-delay: .08s; } .hero p.lead { animation-delay: .16s; } .hero .scope { animation-delay: .24s; }
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } }
+@media (max-width: 640px) { .stage::after, .sh::before { display: none; } }
 </style>
 </head>
 <body>
@@ -331,6 +379,7 @@ details.x ul { margin: 10px 0 0; padding-left: 18px; color: var(--muted); font-s
 
 <div class="wrap">
   <div class="hero">
+    <svg class="orbit" viewBox="0 0 300 300" aria-hidden="true"><circle class="ring-d" cx="150" cy="150" r="140"/><circle class="o o1" cx="112" cy="132" r="64"/><circle class="o o2" cx="188" cy="132" r="64"/><circle class="o o3" cx="150" cy="190" r="64"/><circle class="core" cx="150" cy="152" r="6"/><text x="118" y="292">ΣΥΜΦΩΝΙΑ</text></svg>
     <p class="eyebrow">Κέντρο ελέγχου · αυτόματη προ-αγωνιστική ανάλυση</p>
     <h1>Τρία επίπεδα.<br><mark>Μία συμφωνία.</mark></h1>
     <p class="lead">Προτείνω μόνο όταν το πλήρες ιστορικό, η τρέχουσα σεζόν και η φόρμα των 7 αγώνων δείχνουν προς την ίδια κατεύθυνση. Οι προτάσεις υπολογίζονται μόνες τους κάθε πρωί, για εθνικές κατηγορίες και ευρωπαϊκές διοργανώσεις.</p>
