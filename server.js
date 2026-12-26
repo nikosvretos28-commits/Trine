@@ -79,6 +79,7 @@ const DEFAULTS = {
   runFromMinute: 7 * 60,            // 07:00 Athens
   retryMs: 15 * 60 * 1000,          // wait after a failed run
   maxPerList: 7,
+  maxBook: 12,                      // Book alert list: more draws are listed than the other lists
   historySeasons: 8,                // seasons of head-to-head history fetched per team
   formGames: 7,
   minH2h: 4,                        // minimum past league meetings between the two teams
@@ -101,7 +102,8 @@ function loadConfig() {
     winMin: numEnv('WIN_MIN', DEFAULTS.winMin),
     drawMin: numEnv('DRAW_MIN', DEFAULTS.drawMin),
     drawTeamMin: numEnv('DRAW_TEAM_MIN', DEFAULTS.drawTeamMin),
-    maxPerList: numEnv('MAX_PER_LIST', DEFAULTS.maxPerList)
+    maxPerList: numEnv('MAX_PER_LIST', DEFAULTS.maxPerList),
+    maxBook: numEnv('MAX_BOOK', DEFAULTS.maxBook)
   };
 }
 
@@ -524,7 +526,7 @@ async function buildPicksWithFallback(providers, dateStr, nowMs, cfg, onProvider
       ...(refereeOf(entry) ? { referee: refereeOf(entry) } : {})
     })),
     ippoAlert: ippoAll.sort(bySignal).slice(0, cfg.maxPerList),
-    bookAlert: bookAll.sort(bySignal).slice(0, cfg.maxPerList),
+    bookAlert: bookAll.sort(bySignal).slice(0, cfg.maxBook ?? cfg.maxPerList),
     nearMisses: nearAll.sort(bySignal).slice(0, cfg.maxPerList),
     streakDraws: topStreaks(streakAll, cfg.maxPerList),
     unmatched,
@@ -598,7 +600,7 @@ async function buildPicks(provider, dateStr, nowMs, cfg) {
       ...(fixture.referee ? { referee: fixture.referee } : {})
     })),
     ippoAlert: ippoAll.sort(bySignal).slice(0, cfg.maxPerList),
-    bookAlert: bookAll.sort(bySignal).slice(0, cfg.maxPerList),
+    bookAlert: bookAll.sort(bySignal).slice(0, cfg.maxBook ?? cfg.maxPerList),
     nearMisses: nearAll.sort(bySignal).slice(0, cfg.maxPerList),
     streakDraws: topStreaks(streakAll, cfg.maxPerList),
     unmatched,
